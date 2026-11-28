@@ -1,4 +1,4 @@
-"""Equipe, datas e regras da escala 5x2 de 30/11/2026 a 03/01/2027.
+"""Equipe, datas e regras da escala 5x2 de 30/11/2026 a 31/01/2027.
 
 Tudo o que é regra da casa fica neste arquivo. O otimizador (otimizador.py)
 lê daqui; para mudar uma folga fixa, um domingo ou quem faz dobra, mexa aqui.
@@ -13,28 +13,40 @@ def d(dia, mes):
 
 
 INICIO = d(30, 11)
-FIM = d(3, 1)
-DIAS = [INICIO + dt.timedelta(i) for i in range((FIM - INICIO).days + 1)]  # 35 dias
+FIM = d(31, 1)
+DIAS = [INICIO + dt.timedelta(i) for i in range((FIM - INICIO).days + 1)]  # 63 dias (9 semanas)
 INDICE = {dia: i for i, dia in enumerate(DIAS)}
 SEMANAS = [list(range(i, i + 7)) for i in range(0, len(DIAS), 7)]  # segunda a domingo
-PERIODO = "30/11/2026 a 03/01/2027"
+PERIODO = "30/11/2026 a 31/01/2027"
 
 NOMES_DIA = ["SEG", "TER", "QUA", "QUI", "SEX", "SÁB", "DOM"]
 
 # Datas especiais
 FECHADO = {INDICE[d(25, 12)], INDICE[d(1, 1)]}  # restaurante fechado: não conta como folga
 COLETIVA = {INDICE[d(30, 11)], INDICE[d(31, 12)], INDICE[d(2, 1)]}  # folga de todos, conta como folga semanal
-SEMANA_FINAL = SEMANAS[-1]  # 28/12 a 03/01: 31/12 e 02/01 já são as duas folgas
-DOMINGO_EXTRA = INDICE[d(3, 1)]  # domingo complementar: folga aqui é exceção (3ª folga da semana)
-DOMINGOS = [INDICE[d(x, 12)] for x in (6, 13, 20, 27)]
-TODOS_DOMINGOS = DOMINGOS + [DOMINGO_EXTRA]
+SEMANA_FIM_DE_ANO = next(s for s in SEMANAS if INDICE[d(31, 12)] in s)  # 28/12 a 03/01
+DOMINGO_EXTRA = INDICE[d(3, 1)]  # folga aqui é exceção (3ª folga da semana); conta para janeiro
+DOMINGOS_POR_MES = {
+    "Dez": [INDICE[d(x, 12)] for x in (6, 13, 20, 27)],
+    "Jan": [INDICE[d(x, 1)] for x in (3, 10, 17, 24, 31)],
+}
+TODOS_DOMINGOS = DOMINGOS_POR_MES["Dez"] + DOMINGOS_POR_MES["Jan"]
 
-# Domingos quinzenais permitidos para quem tem dois domingos de folga
-PARES_QUINZENAIS = [
-    (INDICE[d(6, 12)], INDICE[d(20, 12)]),
-    (INDICE[d(13, 12)], INDICE[d(27, 12)]),
-    (INDICE[d(20, 12)], DOMINGO_EXTRA),
+# Domingos quinzenais permitidos (por mês) para quem tem dois domingos de folga
+PARES_QUINZENAIS = {
+    "Dez": [(INDICE[d(6, 12)], INDICE[d(20, 12)]), (INDICE[d(13, 12)], INDICE[d(27, 12)])],
+    "Jan": [(INDICE[d(3, 1)], INDICE[d(17, 1)]), (INDICE[d(10, 1)], INDICE[d(24, 1)]),
+            (INDICE[d(17, 1)], INDICE[d(31, 1)])],
+}
+# Blocos para impressão: semanas inteiras (segunda a domingo)
+BLOCOS = [
+    ("Dezembro/2026", "30/11 a 03/01", [i for s in SEMANAS[:5] for i in s]),
+    ("Janeiro/2027", "04/01 a 31/01", [i for s in SEMANAS[5:] for i in s]),
 ]
+SEGUNDAS_POR_MES = {  # 30/11 é coletiva e 28/12 é semana de fim de ano (todos trabalham)
+    "Dez": [INDICE[d(x, 12)] for x in (7, 14, 21)],
+    "Jan": [INDICE[d(x, 1)] for x in (4, 11, 18, 25)],
+}
 
 DATAS_ESPECIAIS = [
     (d(30, 11), "Folga coletiva, contada como folga semanal"),
@@ -42,7 +54,7 @@ DATAS_ESPECIAIS = [
     (d(31, 12), "Folga coletiva, contada como folga semanal"),
     (d(1, 1), "Restaurante fechado (Ano-Novo), não conta como folga"),
     (d(2, 1), "Folga coletiva, contada como folga semanal"),
-    (d(3, 1), "Domingo complementar: folga aqui é exceção ao 5x2"),
+    (d(3, 1), "1º domingo de janeiro: folga aqui é exceção (3ª folga da semana)"),
 ]
 
 
@@ -117,18 +129,18 @@ def P(*args, **kw):
 # Equipe por setor
 # ---------------------------------------------------------------------------
 BAR = [
-    P("Rafael", "Bar", "manha", MANHA, "1h", domingos_fixos=[d(27, 12)], pode_dobrar=True,
-      restricao="Folga fixa no 4º domingo (27/12). Dobra quando Vinicius folga."),
-    P("Vinicius", "Bar", "noite", NOITE, "1h", domingos_fixos=[d(20, 12)], pode_dobrar=True,
+    P("Rafael", "Bar", "manha", MANHA, "1h", domingos_fixos=[d(27, 12), d(24, 1)], pode_dobrar=True,
+      restricao="Folga fixa no 4º domingo (27/12 e 24/01). Dobra quando Vinicius folga."),
+    P("Vinicius", "Bar", "noite", NOITE, "1h", domingos_fixos=[d(20, 12), d(17, 1)], pode_dobrar=True,
       folgas_fixas=[d(30, 11), d(7, 12), d(14, 12)],
-      restricao="Folga fixa no 3º domingo (20/12) e nas segundas até 20/12. Dobra quando Rafael folga."),
+      restricao="Folga fixa no 3º domingo (20/12 e 17/01) e nas segundas até 20/12. Dobra quando Rafael folga."),
 ]
 
 SUSHI = [
-    P("Diogo", "Sushi", "manha", MANHA, "1h", domingos_fixos=[d(20, 12)], pode_dobrar=True,
-      restricao="Folga fixa no 3º domingo (20/12). Dobra quando Allan folga."),
-    P("Allan", "Sushi", "noite", NOITE, "1h", domingos_fixos=[d(27, 12)], pode_dobrar=True,
-      restricao="Folga fixa no 4º domingo (27/12). Dobra quando Diogo folga."),
+    P("Diogo", "Sushi", "manha", MANHA, "1h", domingos_fixos=[d(20, 12), d(17, 1)], pode_dobrar=True,
+      restricao="Folga fixa no 3º domingo (20/12 e 17/01). Dobra quando Allan folga."),
+    P("Allan", "Sushi", "noite", NOITE, "1h", domingos_fixos=[d(27, 12), d(24, 1)], pode_dobrar=True,
+      restricao="Folga fixa no 4º domingo (27/12 e 24/01). Dobra quando Diogo folga."),
 ]
 
 SALAO_EQUIPE = [
@@ -147,9 +159,9 @@ SALAO_EQUIPE = [
 ]
 
 COZINHA = [
-    P("Rafael", "Cozinha", "manha", MANHA, "1h", domingos_fixos=[d(20, 12)], pode_dobrar=True,
+    P("Rafael", "Cozinha", "manha", MANHA, "1h", domingos_fixos=[d(20, 12), d(17, 1)], pode_dobrar=True,
       sem_dobra_semana={1, 2}, prioridade_dobra=True,
-      restricao="Folga fixa em 20/12. Sem dobra ter/qua. Prioridade nas dobras."),
+      restricao="Folga fixa no 3º domingo (20/12 e 17/01). Sem dobra ter/qua. Prioridade nas dobras."),
     P("Felix", "Cozinha", "manha", MANHA, "1h", pode_dobrar=True, restricao="Não folga junto com Rafael."),
     P("Rony", "Cozinha", "manha", MANHA, "1h", restricao="Não faz dobra."),
     P("Jair", "Cozinha", "manha", MANHA, "1h", pode_dobrar=True, restricao="Dobra conforme necessidade."),
@@ -163,9 +175,9 @@ COZINHA = [
     P("Andressa", "Cozinha", "noite", NOITE, "1h", mulher=True, pode_dobrar=True,
       restricao="Dois domingos de folga, quinzenais."),
     P("Samuel", "Cozinha", "noite", NOITE, "1h", pode_dobrar=True, restricao="Dobra conforme necessidade."),
-    P("Miro", "Cozinha", "noite", NOITE, "1h", domingos_fixos=[d(27, 12)], pode_dobrar=True,
+    P("Miro", "Cozinha", "noite", NOITE, "1h", domingos_fixos=[d(27, 12), d(24, 1)], pode_dobrar=True,
       prioridade_dobra=True,
-      restricao="Folga fixa em 27/12. Duas segundas de folga no mês. Prioridade nas dobras."),
+      restricao="Folga fixa no 4º domingo (27/12 e 24/01). Duas segundas de folga no mês. Prioridade nas dobras."),
     P("Daniela", "Cozinha", "noite", NOITE, "1h", mulher=True, pode_dobrar=True,
       restricao="Dois domingos de folga, quinzenais."),
     P("Arten", "Cozinha", "noite", NOITE, "1h", pode_dobrar=True, restricao="Dobra conforme necessidade."),

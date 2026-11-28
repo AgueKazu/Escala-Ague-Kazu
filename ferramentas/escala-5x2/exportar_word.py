@@ -12,7 +12,7 @@ from docx.shared import Cm, Pt, RGBColor
 
 from conferencia import ORDEM, cobertura, indicadores
 from exportar_excel import COR, LEGENDA, TOTAIS, observacao_do_dia
-from modelo import DATAS_ESPECIAIS, DIAS, PERIODO, TURNOS, eh_domingo, horario_do_codigo, rotulo_data
+from modelo import BLOCOS, DATAS_ESPECIAIS, DIAS, PERIODO, TURNOS, eh_domingo, horario_do_codigo, rotulo_data
 
 CURTOS = ["Folgas", "Dobras", "Dom. folga", "Dias trab.", "Feriados", "Horas", "Máx. seguidos"]
 LARGURA_UTIL = 28.1  # cm (A4 deitado com margens de 0,8 cm)
@@ -108,17 +108,18 @@ def cor_da_celula(cod, domingo):
     return COR["domingo_claro"] if domingo else None
 
 
-def calendario(doc, setor, pessoas):
+def calendario(doc, setor, pessoas, bloco):
+    nome_bloco, faixa, dias = bloco
     lista = list(pessoas)
     cob = cobertura(setor, pessoas)
     rot_cob = list(next(t for t in cob.values() if t).keys())
-    paragrafo(doc, f"{setor.upper()} · Escala 5x2 · {PERIODO}", tam=13, negrito=True, cor=COR["titulo"])
+    paragrafo(doc, f"{setor.upper()} · {nome_bloco} ({faixa}) · Escala 5x2", tam=13, negrito=True, cor=COR["titulo"])
     legenda(doc)
     paragrafo(doc, "", tam=2, depois=0)
 
     n = len(lista)
     ncol = 1 + n + len(rot_cob) + 1
-    tab = doc.add_table(rows=2 + len(DIAS) + len(TOTAIS), cols=ncol)
+    tab = doc.add_table(rows=2 + len(dias) + len(TOTAIS), cols=ncol)
     tab.style = "Table Grid"
     l_data, l_cob = 1.75, 1.05
     resto = LARGURA_UTIL - l_data - l_cob * len(rot_cob)
@@ -141,8 +142,8 @@ def calendario(doc, setor, pessoas):
     escrever(tab.cell(0, ncol - 1), "Observação", negrito=True, fundo=cinza, tam=7)
     escrever(tab.cell(1, ncol - 1), "", fundo=cinza)
 
-    for i in range(len(DIAS)):
-        r = 2 + i
+    for k_dia, i in enumerate(dias):
+        r = 2 + k_dia
         dom = eh_domingo(i)
         escrever(tab.cell(r, 0), rotulo_data(i), negrito=True, fundo=COR["domingo"] if dom else cinza)
         for k, p in enumerate(lista):
@@ -160,10 +161,10 @@ def calendario(doc, setor, pessoas):
                      fundo=COR["alerta"] if baixo else COR["total"], cor_txt="9C0006" if baixo else None)
         escrever(tab.cell(r, ncol - 1), observacao_do_dia(setor, pessoas, i), tam=5.5, centro=False)
 
-    ind = {p: indicadores(p, pessoas[p]) for p in lista}
+    ind = {p: indicadores(p, pessoas[p], dias) for p in lista}
     chaves = ["folgas", "dobras", "domingos", "trabalhados", "feriados", "horas", "max_seguidos"]
     for j, rot in enumerate(TOTAIS):
-        r = 2 + len(DIAS) + j
+        r = 2 + len(dias) + j
         escrever(tab.cell(r, 0), CURTOS[j], negrito=True, fundo=cinza, tam=6, centro=False)
         for k, p in enumerate(lista):
             v = ind[p][chaves[j]]
@@ -181,7 +182,7 @@ def calendario(doc, setor, pessoas):
 
 def resumo(doc, escala):
     paragrafo(doc, "Escala de trabalho 5x2 · Dezembro/2026 e Janeiro/2027", tam=16, negrito=True, cor=COR["titulo"])
-    paragrafo(doc, f"Período: {PERIODO} (cinco semanas, segunda a domingo) · calendário separado por setor",
+    paragrafo(doc, f"Período: {PERIODO} (nove semanas, segunda a domingo; dezembro e janeiro em páginas separadas) · calendário separado por setor",
               tam=9, cor="595959", depois=6)
     legenda(doc)
     paragrafo(doc, "", tam=4)
@@ -211,6 +212,7 @@ def resumo(doc, escala):
     for txt in (
         "Cada célula mostra o horário do dia. Folga em vermelho, dobra (11:45–23:00) em laranja, fechado em verde.",
         "Domingos com a data em rosa; aos domingos o horário é 10:30–19:54, sem dobra.",
+        "Os totais no pé de cada página são do mês da página; o resumo acima mostra o período inteiro.",
         "As colunas à direita contam quantas pessoas há em cada turno; em vermelho quando abaixo do mínimo.",
         "Ninguém faz dobra (saída 23:00) e entra às 08:00 no dia seguinte: descanso legal de 11h.",
         "Horas consideram 1h de intervalo no domingo (a confirmar). Validar com o departamento pessoal antes de aplicar.",
@@ -254,7 +256,10 @@ def gerar_word(caminho, escala, ocorrencias):
     resumo(doc, escala)
     for setor, pessoas in escala.items():
         quebra(doc)
-        calendario(doc, setor, pessoas)
+        for k, bloco in enumerate(BLOCOS):
+            if k:
+                quebra(doc)
+            calendario(doc, setor, pessoas, bloco)
     quebra(doc)
     conferencia_final(doc, ocorrencias)
     doc.save(caminho)

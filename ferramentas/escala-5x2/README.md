@@ -1,4 +1,4 @@
-# Gerador da escala 5×2 (30/11/2026 a 03/01/2027)
+# Gerador da escala 5×2 (30/11/2026 a 31/01/2027)
 
 Monta a escala dos 29 colaboradores por setor e gera Excel, Word e PDF em
 `escalas/2026-12_2027-01/`. Não faz parte do site: roda só no computador.

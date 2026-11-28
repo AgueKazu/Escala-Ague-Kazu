@@ -9,10 +9,11 @@ from openpyxl import Workbook
 from openpyxl.formatting.rule import CellIsRule, FormulaRule
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter as L
+from openpyxl.worksheet.pagebreak import Break
 
 from conferencia import ORDEM, cobertura, indicadores
 from modelo import (
-    COLETIVA, DATAS_ESPECIAIS, DIAS, DOBRA, DOMINGO, FECHADO, HORAS, MANHA, NOITE,
+    BLOCOS, COLETIVA, DATAS_ESPECIAIS, DIAS, DOMINGO_EXTRA, DOBRA, DOMINGO, FECHADO, HORAS, MANHA, NOITE,
     PERIODO, SALAO, TURNOS, dia_aberto, eh_domingo, horario_do_codigo, rotulo_data,
 )
 
@@ -80,8 +81,10 @@ def observacao_do_dia(setor, pessoas, i):
         obs.append("Restaurante fechado")
     elif i in COLETIVA:
         obs.append("Folga coletiva")
-    if eh_domingo(i) and i == len(DIAS) - 1:
-        obs.append("Domingo complementar")
+    if i == DOMINGO_EXTRA:
+        obs.append("Folga aqui = exceção (3ª folga da semana)")
+    if DIAS[i].day == 4 and DIAS[i].month == 1:
+        obs.append("Início de janeiro")
     if setor == "Pia" and dia_aberto(i):
         cod = {p.nome: c[i] for p, c in pessoas.items()}
         if cod["Daniel"] == "M":
@@ -222,7 +225,7 @@ def aba_setor(wb, setor, pessoas, totais_ref):
 
     # Totalizadores
     r_tot = ultima + 2
-    celula(ws, r_tot - 1, 1, "Totalizadores do período", negrito=True, alinhar=ESQ, borda=False)
+    celula(ws, r_tot - 1, 1, "Totalizadores do período (30/11 a 31/01)", negrito=True, alinhar=ESQ, borda=False)
     datas = f"$A${primeira}:$A${ultima}"
     for j, rot in enumerate(TOTAIS):
         r = r_tot + j
@@ -252,8 +255,9 @@ def aba_setor(wb, setor, pessoas, totais_ref):
     ws.page_setup.orientation = "landscape"
     ws.page_setup.paperSize = ws.PAPERSIZE_A4
     ws.page_setup.fitToWidth = 1
-    ws.page_setup.fitToHeight = 1
+    ws.page_setup.fitToHeight = 0
     ws.sheet_properties.pageSetUpPr.fitToPage = True
+    ws.row_breaks.append(Break(id=primeira + BLOCOS[1][2][0] - 1))  # janeiro em outra página
     ws.page_margins.left = ws.page_margins.right = 0.3
     ws.page_margins.top = ws.page_margins.bottom = 0.4
     ws.oddHeader.center.text = f"{setor} · Escala 5x2 · {PERIODO}"
@@ -362,9 +366,10 @@ def aba_regras(wb, escala):
         "Regime 5x2: duas folgas por semana (segunda a domingo).",
         "No máximo cinco dias seguidos de trabalho, inclusive na virada de semana.",
         "Evitar duas folgas seguidas; distribuir as folgas ao longo da semana.",
-        "Homens: um domingo de folga no período. Mulheres: dois, quinzenais (06 e 20/12, 13 e 27/12 ou 20/12 e 03/01).",
+        "Homens: um domingo de folga por mês. Mulheres: dois por mês, quinzenais (dez: 06 e 20 ou 13 e 27; jan: 03 e 17, 10 e 24 ou 17 e 31).",
         "A folga de domingo conta como uma das duas folgas da semana.",
-        "Domingo 03/01 (complementar): todos trabalham; folga ali só como exceção (3ª folga da semana).",
+        "Domingo 03/01: na semana de 28/12 as folgas são 31/12 e 02/01; folga em 03/01 só como exceção (3ª folga), contando como domingo de janeiro.",
+        "Fixos de janeiro seguem a mesma regra de dezembro: 3º domingo = 17/01 e 4º domingo = 24/01.",
         "Descanso legal de 11h entre jornadas: depois de dobra (saída 23:00) a pessoa não entra às 08:00.",
         f"Horários: manhã {MANHA} (1h), noite {NOITE} (1h), salão {SALAO} (2h), dobra {DOBRA} (2h), domingo {DOMINGO}.",
         "Horas efetivas: manhã 8h24, noite 8h18, salão 8h24, dobra 9h15, domingo 8h24 (intervalo de 1h a confirmar).",

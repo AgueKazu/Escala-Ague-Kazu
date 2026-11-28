@@ -9,8 +9,8 @@ Tipos de ocorrência:
 from itertools import combinations
 
 from modelo import (
-    COLETIVA, DIAS, DOMINGO_EXTRA, HORAS, META_COZINHA, MINIMO_SALAO, SEMANA_FINAL,
-    SEMANAS, TODOS_DOMINGOS, dia_aberto, eh_domingo, horario_do_codigo,
+    COLETIVA, DIAS, DOMINGO_EXTRA, HORAS, META_COZINHA, MINIMO_SALAO, SEMANA_FIM_DE_ANO,
+    SEMANAS, TODOS_DOMINGOS, DOMINGOS_POR_MES, SEGUNDAS_POR_MES, dia_aberto, eh_domingo, horario_do_codigo,
 )
 
 TRABALHA = {"T", "B", "D", "M"}
@@ -21,19 +21,23 @@ def fmt(i):
     return f"{DIAS[i]:%d/%m}"
 
 
-def indicadores(p, cod):
-    """Totalizadores individuais do período."""
+def indicadores(p, cod, dias=None):
+    """Totalizadores individuais do período (ou só dos dias informados).
+    Os dias seguidos contam a sequência que vem de antes do bloco."""
+    dias = set(range(len(cod)) if dias is None else dias)
     seguidos = maximo = 0
-    for c in cod:
+    for i, c in enumerate(cod):
         seguidos = seguidos + 1 if c in TRABALHA else 0
-        maximo = max(maximo, seguidos)
+        if i in dias:
+            maximo = max(maximo, seguidos)
+    sub = [cod[i] for i in sorted(dias)]
     return {
-        "folgas": cod.count("F"),
-        "dobras": cod.count("B"),
-        "domingos": sum(1 for i in TODOS_DOMINGOS if cod[i] == "F"),
-        "trabalhados": sum(1 for c in cod if c in TRABALHA),
-        "feriados": cod.count("X"),
-        "horas": sum(HORAS[horario_do_codigo(p, c)] for c in cod if c in TRABALHA),
+        "folgas": sub.count("F"),
+        "dobras": sub.count("B"),
+        "domingos": sum(1 for i in TODOS_DOMINGOS if i in dias and cod[i] == "F"),
+        "trabalhados": sum(1 for c in sub if c in TRABALHA),
+        "feriados": sub.count("X"),
+        "horas": sum(HORAS[horario_do_codigo(p, c)] for c in sub if c in TRABALHA),
         "max_seguidos": maximo,
     }
 
@@ -92,9 +96,9 @@ def conferir(escala):
                 folgas = sum(cod[i] == "F" for i in s)
                 if folgas == 2:
                     continue
-                if s == SEMANA_FINAL and cod[DOMINGO_EXTRA] == "F" and folgas == 3 and not p.dias_sem_trabalho:
-                    add("Aceita", setor, nome, DOMINGO_EXTRA, "Domingo complementar (03/01)",
-                        "Folga em 03/01 como domingo de folga: 3ª folga da semana (exceção prevista).")
+                if s == SEMANA_FIM_DE_ANO and cod[DOMINGO_EXTRA] == "F" and folgas == 3 and not p.dias_sem_trabalho:
+                    add("Aceita", setor, nome, DOMINGO_EXTRA, "Domingo 03/01",
+                        "Folga em 03/01 (domingo de janeiro): 3ª folga da semana, exceção prevista.")
                 elif p.dias_sem_trabalho and folgas > 2:
                     add("Aceita", setor, nome, s[0], "Folgas na semana",
                         f"{folgas} dias sem trabalho na semana de {fmt(s[0])}: ausências fixas + datas coletivas.")
@@ -119,18 +123,20 @@ def conferir(escala):
                     if entra_8 and not eh_domingo(i + 1):
                         add("Exceção", setor, nome, i + 1, "Descanso de 11h", "Entrada às 08:00 após saída tarde.")
             q = p.domingos_de_folga
-            folgas_dom = [i for i in TODOS_DOMINGOS if cod[i] == "F"]
             if q is None:
                 add("Aceita", setor, nome, None, "Domingos", "Não trabalha aos domingos (ausência fixa).")
-            elif len(folgas_dom) != q:
-                motivo = ""
-                if nome == "Moura":
-                    motivo = " Já folga seg e ter fixo; um domingo daria 3 folgas na semana."
-                add("Exceção", setor, nome, None, "Domingos de folga",
-                    f"{len(folgas_dom)} domingo(s) de folga; o certo é {q}.{motivo}")
-            elif q == 2 and folgas_dom[1] - folgas_dom[0] != 14:
-                add("Atenção", setor, nome, None, "Domingos quinzenais",
-                    f"Domingos {fmt(folgas_dom[0])} e {fmt(folgas_dom[1])} não são quinzenais.")
+            for mes, domingos in (DOMINGOS_POR_MES.items() if q else []):
+                folgas_dom = [i for i in domingos if cod[i] == "F"]
+                if len(folgas_dom) != q:
+                    motivo = ""
+                    if nome == "Moura":
+                        motivo = (" Já folga seg e ter fixo; um domingo daria 3 folgas na semana"
+                                  " (em janeiro usa o domingo 03/01).")
+                    add("Exceção", setor, nome, None, f"Domingos de folga ({mes})",
+                        f"{len(folgas_dom)} domingo(s) de folga; o certo é {q}.{motivo}")
+                elif q == 2 and folgas_dom[1] - folgas_dom[0] != 14:
+                    add("Atenção", setor, nome, None, f"Domingos quinzenais ({mes})",
+                        f"Domingos {fmt(folgas_dom[0])} e {fmt(folgas_dom[1])} não são quinzenais.")
             for i in p.domingos_fixos + p.folgas_fixas:
                 if cod[i] != "F":
                     add("Exceção", setor, nome, i, "Folga fixa/obrigatória", "Deveria folgar neste dia.")
@@ -152,7 +158,11 @@ def conferir(escala):
         pb = next(p for p in escala[setor[1]] if p.nome == b)
         for i in range(len(DIAS)):
             if dia_aberto(i) and escala[setor[0]][pa][i] == "F" and escala[setor[1]][pb][i] == "F":
-                add(tipo, setor[0], f"{a} e {b}", i, regra, "Folga no mesmo dia.")
+                detalhe = "Folga no mesmo dia."
+                if setor[0] == "Pia" and eh_domingo(i):
+                    detalhe += (" Domingo (turno único): a colega cobre sozinha. Em dezembro Ilma e Claudia"
+                                " alternam os 4 domingos e o domingo de Daniel cai junto com uma delas.")
+                add(tipo, setor[0], f"{a} e {b}", i, regra, detalhe)
 
     juntos(("Bar", "Bar"), "Rafael", "Vinicius", "Bar sem cobertura")
     juntos(("Sushi", "Sushi"), "Diogo", "Allan", "Sushi sem cobertura")
@@ -168,10 +178,10 @@ def conferir(escala):
 
     coz = escala["Cozinha"]
     miro = next(p for p in coz if p.nome == "Miro")
-    seg = [i for i in range(len(DIAS)) if DIAS[i].weekday() == 0 and DIAS[i].month == 12 and dia_aberto(i)]
-    n = sum(coz[miro][i] == "F" for i in seg)
-    if n != 2:
-        add("Exceção", "Cozinha", "Miro", None, "Duas segundas de folga", f"{n} segunda(s) de folga em dezembro.")
+    for mes, seg in SEGUNDAS_POR_MES.items():
+        n = sum(coz[miro][i] == "F" for i in seg)
+        if n != 2:
+            add("Exceção", "Cozinha", "Miro", None, f"Duas segundas de folga ({mes})", f"{n} segunda(s) de folga.")
 
     manha = [p for p in coz if p.turno == "manha"]
     for i in range(len(DIAS)):
@@ -180,8 +190,10 @@ def conferir(escala):
             if k >= 3:
                 add("Exceção", "Cozinha", "Turno da manhã", i, "Máximo de 2 da manhã de folga",
                     f"{k} da manhã sem trabalhar (contando Edna/Moura). "
-                    + ("Domingo: Edna nunca trabalha e 6 homens da manhã precisam de domingo."
-                       if eh_domingo(i) else "Semana do Natal: 14 folgas da manhã para 6 dias abertos."))
+                    + ("Domingo: Edna nunca trabalha e os homens da manhã precisam de domingo."
+                       if eh_domingo(i) else
+                       "Semana do Natal: 14 folgas da manhã para 6 dias abertos." if DIAS[i].month == 12 else
+                       "Edna e Moura ocupam 4 vagas fixas de folga por semana."))
 
     for setor, pessoas in escala.items():
         for i, turnos in cobertura(setor, pessoas).items():

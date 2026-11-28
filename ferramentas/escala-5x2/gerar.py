@@ -1,4 +1,4 @@
-"""Gera a escala 5x2 (30/11/2026 a 03/01/2027) em Excel, Word e PDF.
+"""Gera a escala 5x2 (30/11/2026 a 31/01/2027) em Excel, Word e PDF.
 
 Uso (na raiz do projeto):
     python3 ferramentas/escala-5x2/gerar.py

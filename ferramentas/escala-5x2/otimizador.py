@@ -14,9 +14,9 @@ B (dobra), D (domingo), F (folga), X (fechado).
 from ortools.sat.python import cp_model
 
 from modelo import (
-    BAR, COLETIVA, COZINHA, DIAS, DOBRAS_POR_SEMANA, DOMINGO_EXTRA, FECHADO, INDICE,
-    META_COZINHA, MINIMO_SALAO, PARES_QUINZENAIS, PIA, REFEITORIO, SALAO_EQUIPE,
-    SEMANA_FINAL, SEMANAS, SUSHI, TODOS_DOMINGOS, d, dia_aberto, eh_domingo,
+    BAR, COLETIVA, COZINHA, DIAS, DOBRAS_POR_SEMANA, DOMINGO_EXTRA, FECHADO,
+    META_COZINHA, MINIMO_SALAO, PARES_QUINZENAIS, DOMINGOS_POR_MES, SEGUNDAS_POR_MES, PIA, REFEITORIO, SALAO_EQUIPE,
+    SEMANA_FIM_DE_ANO, SEMANAS, SUSHI, dia_aberto, eh_domingo,
 )
 
 N = len(DIAS)
@@ -84,7 +84,7 @@ class Modelo:
         for s in SEMANAS:
             fixas = [i for i in s if i in forcadas]
             livres = [i for i in s if i not in forcadas and i not in FECHADO]
-            if s == SEMANA_FINAL:
+            if s == SEMANA_FIM_DE_ANO:
                 for i in livres:  # 31/12 e 02/01 já são as duas folgas
                     if i != DOMINGO_EXTRA:
                         m.Add(self.f[p, i] == 0)
@@ -102,17 +102,19 @@ class Modelo:
 
         # Domingos de folga
         q = p.domingos_de_folga
-        if q == 2:
-            z = [self.bool() for _ in PARES_QUINZENAIS]
-            m.AddExactlyOne(z)
-            for s in TODOS_DOMINGOS:
-                m.Add(self.f[p, s] == sum(zk for zk, par in zip(z, PARES_QUINZENAIS) if s in par))
-        elif q == 1:
-            total = sum(self.f[p, s] for s in TODOS_DOMINGOS)
-            m.Add(total <= 1)
-            falta = self.bool()
-            m.Add(total + falta >= 1)
-            self.custo(DOMINGO_FALTANDO, falta)
+        for mes, domingos in DOMINGOS_POR_MES.items():
+            if q == 2:
+                pares = PARES_QUINZENAIS[mes]
+                z = [self.bool() for _ in pares]
+                m.AddExactlyOne(z)
+                for s in domingos:
+                    m.Add(self.f[p, s] == sum(zk for zk, par in zip(z, pares) if s in par))
+            elif q == 1:
+                total = sum(self.f[p, s] for s in domingos)
+                m.Add(total <= 1)
+                falta = self.bool()
+                m.Add(total + falta >= 1)
+                self.custo(DOMINGO_FALTANDO, falta)
         if q:
             self.custo(DOMINGO_COMPLEMENTAR, self.f[p, DOMINGO_EXTRA])
 
@@ -151,7 +153,7 @@ class Modelo:
         self.m.Minimize(sum(peso * e for peso, e in self.custos))
         s = cp_model.CpSolver()
         s.parameters.max_time_in_seconds = segundos
-        s.parameters.num_workers = 1  # resultado sempre igual a cada execução
+        s.parameters.num_workers = 8
         s.parameters.random_seed = 7
         st = s.Solve(self.m)
         if st not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
@@ -239,9 +241,9 @@ def cozinha_e_refeitorio(cozinha, refeitorio):
     M.juntos(por["Rafael"], por["Felix"], JUNTOS_PROIBIDO)
     M.juntos(por["Rafael"], joelma, JUNTOS_PROIBIDO)
 
-    # Miro: duas segundas de folga em dezembro (28/12 é semana de fim de ano, todos trabalham)
-    segundas = [INDICE[d(x, 12)] for x in (7, 14, 21)]
-    M.m.Add(sum(M.f[por["Miro"], i] for i in segundas) == 2)
+    # Miro: duas segundas de folga por mês
+    for segundas in SEGUNDAS_POR_MES.values():
+        M.m.Add(sum(M.f[por["Miro"], i] for i in segundas) == 2)
 
     # Joelma: folga de preferência em dia de menor movimento (seg a qua)
     for i in range(N):
@@ -289,8 +291,13 @@ def pia(pessoas):
     for p in pessoas:
         M.pessoa(p)
     ilma, claudia, daniel = pessoas
-    M.juntos(daniel, ilma, None)
-    M.juntos(daniel, claudia, None)
+    # Daniel não folga com elas; no domingo (turno único) vira preferência forte, porque
+    # Ilma e Claudia alternam os domingos e todo domingo uma delas já está de folga
+    semana = [i for i in range(N) if not eh_domingo(i)]
+    domingos = [i for i in range(N) if eh_domingo(i)]
+    for outra in (ilma, claudia):
+        M.juntos(daniel, outra, None, semana)
+        M.juntos(daniel, outra, JUNTOS_EVITAR, domingos)
     M.juntos(ilma, claudia, JUNTOS_EVITAR)
     manha = {}
     for i in range(N):
