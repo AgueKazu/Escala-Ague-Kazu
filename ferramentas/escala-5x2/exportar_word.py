@@ -99,7 +99,7 @@ def configurar(secao):
     secao.footer_distance = Cm(0.4)
 
 
-def cabecalho_rodape(secao, setor, mes):
+def cabecalho_rodape(secao, setor, mes, simples=False):
     secao.header.is_linked_to_previous = False
     secao.footer.is_linked_to_previous = False
     h = secao.header.paragraphs[0]
@@ -115,6 +115,8 @@ def cabecalho_rodape(secao, setor, mes):
     leg = " · ".join(f"{h.sigla} {h.inicio}–{h.fim}" for h in HORARIOS)
     r = f.add_run(f"{leg} · F folga · FE restaurante fechado")
     r.font.size = Pt(7)
+    if simples:  # versão de impressão: só a legenda das siglas
+        return
     f2 = secao.footer.add_paragraph()
     f2.alignment = WD_ALIGN_PARAGRAPH.CENTER
     cores = "Cores: vermelho = folga · verde = fechado · laranja = dobra · rosa = domingo · azul = cobertura de turno"
@@ -123,10 +125,10 @@ def cabecalho_rodape(secao, setor, mes):
     r.italic = True
 
 
-def pagina(doc, setor, mes, pessoas, codigos, primeira):
+def pagina(doc, setor, mes, pessoas, codigos, primeira, simples=False):
     secao = doc.sections[0] if primeira else doc.add_section(WD_SECTION.NEW_PAGE)
     configurar(secao)
-    cabecalho_rodape(secao, setor, mes)
+    cabecalho_rodape(secao, setor, mes, simples)
     dias = MESES[mes][2]
     hor = {h.sigla: h for h in HORARIOS}
     cozinha = setor == "Cozinha"
@@ -181,7 +183,7 @@ def pagina(doc, setor, mes, pessoas, codigos, primeira):
         escrever(t.cell(lin, 1), SIGLA_DIA[DIAS[i].weekday()], True, 7, cor_dia)
         for k, p in enumerate(pessoas):
             c = codigos[p][i]
-            escrever(t.cell(lin, 2 + k), c, c in ("F", "D"), 7, COR_CODIGO.get(c))
+            escrever(t.cell(lin, 2 + k), c, c in ("F", "D"), 8 if simples else 7, COR_CODIGO.get(c))
         lin += 1
     for rot, sig in (("Total de folgas", "F"), ("Total de dobras", "D")):
         a = t.cell(lin, 0).merge(t.cell(lin, 1))
@@ -192,7 +194,8 @@ def pagina(doc, setor, mes, pessoas, codigos, primeira):
         lin += 1
 
 
-def gerar_word(caminho, escala, setores):
+def gerar_word(caminho, escala, setores, ocultar=(), simples=False):
+    """ocultar: nomes no formato "Setor:Nome" que não aparecem; simples: sem textos extras."""
     doc = Document()
     estilo = doc.styles["Normal"]
     estilo.font.name = "Calibri"
@@ -201,7 +204,8 @@ def gerar_word(caminho, escala, setores):
     primeira = True
     for mes in (12, 1):
         for setor, pessoas in setores:
-            pagina(doc, setor, mes, pessoas, escala[setor], primeira)
+            visiveis = [p for p in pessoas if p.chave not in ocultar]
+            pagina(doc, setor, mes, visiveis, escala[setor], primeira, simples)
             primeira = False
     # remove o parágrafo vazio inicial do documento
     corpo = doc.element.body
