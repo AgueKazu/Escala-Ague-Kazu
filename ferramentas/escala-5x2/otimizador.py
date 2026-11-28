@@ -1,348 +1,309 @@
-"""Monta as folgas e as dobras de cada setor.
+"""Monta a escala com um otimizador de restrições (OR-Tools CP-SAT).
 
-Método: busca local (recozimento simulado). Para cada pessoa e cada semana
-existe uma lista de combinações de folga possíveis (já respeitando as regras
-fixas: domingos fixos, dias em que a pessoa não trabalha, folgas coletivas).
-O programa troca combinações ao acaso e fica com as que diminuem a
-"pontuação de problemas". Regras obrigatórias valem muitos pontos;
-preferências valem poucos.
+Regras obrigatórias viram restrições fixas (o otimizador não pode quebrar).
+Preferências e metas de cobertura viram "pontos de problema" que ele minimiza,
+com pesos que seguem a ordem de prioridade do pedido.
 """
 
-import math
-import random
 from itertools import combinations
 
+from ortools.sat.python import cp_model
+
 from modelo import (
-    COLETIVA, DIAS, DOMINGO_3_JAN, DOMINGOS_POR_MES, FECHADO, JANELA_FIM_DE_ANO,
-    META_COZINHA, MINIMO_SALAO, SEMANA_FIM_DE_ANO, SEMANAS, dia_aberto, eh_domingo,
+    COLETIVA, DIAS, DOMINGOS, FECHADO, HORAS, LIMITE_SEMANAL_HORAS, META_COZINHA,
+    META_SALAO, N, PARES_SEM_FOLGA_JUNTOS, PROIBIDO_EM_SEGUIDA, SEMANAS, dia_aberto,
+    domingo, mes_do_dia,
 )
 
-N = len(DIAS)
-
-# Pesos da pontuação
-GRAVE = 1000
-DOMINGO_ERRADO = 500
-COBERTURA = 300
-DOBRA_FALTANDO = 300
-
-
-# ---------------------------------------------------------------------------
-# Combinações de folga por semana
-# ---------------------------------------------------------------------------
-def forcadas_da_semana(p, semana):
-    f = {i for i in semana if i in COLETIVA}
-    f |= {i for i in semana if i in p.folgas_fixas}
-    f |= {i for i in semana if DIAS[i].weekday() in p.dias_sem_trabalho and i not in FECHADO}
-    f |= {i for i in semana if i in p.domingos_fixos}
-    return f
+# Pesos (quanto maior, mais importante)
+P_DOMINGO = 3000
+P_EVITAR_DATA = 400
+P_COBERTURA_PIA = 600
+P_MIRO_SEGUNDAS = 400
+P_MANHA_3_FOLGAS = 150
+P_COB_FIM_SEMANA = 200
+P_COB_SEMANA = 50
+P_FOLGAS_SEGUIDAS = 40
+P_DOMINGO_SEGUIDO = 250
+P_EVITAR_DIA_SEMANA = 25
+P_EQUILIBRIO_DOBRAS = 20
+P_DUPLA_DO_TRIO = 40
+P_DOBRA = 3
 
 
-def opcoes_da_semana(p, semana):
-    forcadas = forcadas_da_semana(p, semana)
-    livres = [
-        i for i in semana
-        if i not in FECHADO and i not in forcadas and i not in p.trabalho_fixo
-        and not (eh_domingo(i) and p.domingos_fixos)
-    ]
-    if semana == SEMANA_FIM_DE_ANO:
-        opcoes = [frozenset(forcadas)]
-        if DOMINGO_3_JAN in livres:
-            opcoes.append(frozenset(forcadas | {DOMINGO_3_JAN}))
-        return opcoes
-    k = max(0, 2 - len(forcadas))
-    return [frozenset(forcadas | set(c)) for c in combinations(livres, k)]
+def forcada(p, i):
+    return (i in COLETIVA or DIAS[i].weekday() in p.nao_trabalha
+            or i in p.domingos_fixos or i in p.folgas_obrigatorias)
 
 
-def todas_forcadas(p):
-    f = set()
-    for s in SEMANAS:
-        f |= forcadas_da_semana(p, s)
-    return f
+def codigos_trabalho(p, setor, i):
+    if domingo(i):
+        return ["DOM"]
+    if setor in ("Bar", "Sushi"):
+        return [p.sigla, "D"]
+    if setor == "Cozinha":
+        dobra = p.pode_dobrar and DIAS[i].weekday() not in p.sem_dobra_semana
+        return [p.sigla] + (["D"] if dobra else [])
+    if p.papel == "pia_cobertura":
+        return ["N", "CM", "CN"]
+    return [p.sigla]
 
 
-# ---------------------------------------------------------------------------
-# Pontuação individual (depende só da pessoa)
-# ---------------------------------------------------------------------------
-def custo_pessoa(p, st, extra=None, forcadas=frozenset()):
-    c = 0
-    seguidos = 0
-    for i in range(N):
-        if st[i] == "W":
-            seguidos += 1
-            if seguidos > 5:
-                c += GRAVE
-        else:
-            seguidos = 0
-    for i in range(1, N):
-        if st[i] == "F" and st[i - 1] == "F":
-            if i in JANELA_FIM_DE_ANO and i - 1 in JANELA_FIM_DE_ANO:
+class Modelo:
+    def __init__(self, setor, pessoas):
+        self.setor = setor
+        self.pessoas = pessoas
+        self.m = cp_model.CpModel()
+        self.x = {}  # (pessoa, dia, código) -> BoolVar
+        self.custo = []
+        for p in pessoas:
+            for i in range(N):
+                if i in FECHADO:
+                    opcoes = ["FE"]
+                elif forcada(p, i):
+                    opcoes = ["F"]
+                else:
+                    opcoes = ["F"] + codigos_trabalho(p, setor, i)
+                vs = []
+                for c in opcoes:
+                    v = self.m.NewBoolVar(f"{p.nome}_{i}_{c}")
+                    self.x[p, i, c] = v
+                    vs.append(v)
+                self.m.AddExactlyOne(vs)
+            self._regras_pessoais(p)
+
+    # ------------------------------------------------------------------ util
+    def v(self, p, i, c):
+        return self.x.get((p, i, c), 0)
+
+    def folga(self, p, i):
+        return self.v(p, i, "F")
+
+    def descanso(self, p, i):
+        return self.v(p, i, "F") + self.v(p, i, "FE")
+
+    def trabalha(self, p, i):
+        return sum(v for (q, j, c), v in self.x.items() if q == p and j == i and c not in ("F", "FE"))
+
+    def e(self, *termos):
+        """Variável que vale 1 quando todos os termos (booleanos) valem 1."""
+        b = self.m.NewBoolVar("")
+        self.m.AddBoolAnd(termos).OnlyEnforceIf(b)
+        self.m.AddBoolOr([t.Not() for t in termos]).OnlyEnforceIf(b.Not())
+        return b
+
+    def desvio(self, expr, alvo, peso):
+        d = self.m.NewIntVar(0, 50, "")
+        self.m.Add(d >= expr - alvo)
+        self.m.Add(d >= alvo - expr)
+        self.custo.append(peso * d)
+        return d
+
+    def falta(self, expr, alvo, peso):
+        """Pontua a falta em relação à meta; a 2ª pessoa faltante pesa o dobro (espalha as faltas)."""
+        d = self.m.NewIntVar(0, 50, "")
+        self.m.Add(d >= alvo - expr)
+        d2 = self.m.NewIntVar(0, 50, "")
+        self.m.Add(d2 >= alvo - 1 - expr)
+        self.custo.append(peso * d + peso * d2)
+        return d
+
+    # ------------------------------------------------------- regras pessoais
+    def _regras_pessoais(self, p):
+        m = self.m
+        for s in SEMANAS:
+            forcadas = sum(1 for i in s if forcada(p, i) and i not in FECHADO)
+            m.Add(sum(self.folga(p, i) for i in s) == max(2, forcadas))
+            horas = sum(int(HORAS[c] * 100) * v for (q, i, c), v in self.x.items()
+                        if q == p and i in s and c in HORAS)
+            m.Add(horas <= LIMITE_SEMANAL_HORAS * 100)
+        # no máximo 5 dias seguidos de trabalho
+        for ini in range(N - 5):
+            m.Add(sum(self.descanso(p, i) for i in range(ini, ini + 6)) >= 1)
+        # 11h de descanso entre jornadas
+        for i in range(N - 1):
+            for a, b in PROIBIDO_EM_SEGUIDA:
+                va, vb = self.x.get((p, i, a)), self.x.get((p, i + 1, b))
+                if va is not None and vb is not None:
+                    m.Add(va + vb <= 1)
+        # domingos de folga no mês
+        for mes, doms in DOMINGOS.items():
+            if 6 in p.nao_trabalha:
                 continue
-            if i in forcadas and i - 1 in forcadas:
+            self.desvio(sum(self.folga(p, i) for i in doms), p.domingos_previstos(mes), P_DOMINGO)
+            if p.mulher:
+                for a, b in zip(doms, doms[1:]):
+                    if not (forcada(p, a) and forcada(p, b)):
+                        self.custo.append(P_DOMINGO_SEGUIDO * self.e(self.folga(p, a), self.folga(p, b)))
+        if p.mulher and 6 not in p.nao_trabalha:  # 27/12 e 03/01 seguidos
+            a, b = DOMINGOS[12][-1], DOMINGOS[1][0]
+            if (p, a, "F") in self.x:
+                self.custo.append(P_DOMINGO_SEGUIDO * self.x[p, a, "F"])
+        # folgas seguidas
+        for i in range(1, N):
+            if forcada(p, i) and forcada(p, i - 1):
                 continue
-            c += 40
-    if p.domingos_mes:
-        for idx in DOMINGOS_POR_MES.values():
-            folgas = [i for i in idx if st[i] == "F"]
-            c += DOMINGO_ERRADO * abs(len(folgas) - p.domingos_mes)
-            if p.domingos_mes == 2 and len(folgas) == 2 and folgas[1] - folgas[0] == 7:
-                c += 20  # preferir domingos quinzenais
-    if extra:
-        c += extra(p, st)
-    return c
-
-
-# ---------------------------------------------------------------------------
-# Pontuação diária de cada setor (depende de todos do setor naquele dia)
-# ---------------------------------------------------------------------------
-def custo_dia_dupla(pessoas, sts, i):
-    """Bar e Sushi: um cobre o outro com dobra; os dois não podem folgar juntos."""
-    if not dia_aberto(i):
-        return 0
-    return GRAVE if all(sts[p][i] == "F" for p in pessoas) else 0
-
-
-def custo_dia_salao(pessoas, sts, i):
-    if not dia_aberto(i):
-        return 0
-    c = 0
-    por_nome = {p.nome: p for p in pessoas}
-    no_salao = sum(1 for p in pessoas if p.turno == "salao" and sts[p][i] == "W")
-    falta = max(0, MINIMO_SALAO - no_salao)
-    peso = 200 if DIAS[i].weekday() >= 4 else 60  # sexta, sábado e domingo primeiro
-    c += falta * peso
-    for a, b in (("Elaine", "Marcos"), ("Adriano", "Guilherme")):
-        if sts[por_nome[a]][i] == "F" and sts[por_nome[b]][i] == "F":
-            c += GRAVE
-    return c
-
-
-def pode_dobrar_no_dia(p, i):
-    return p.pode_dobrar and DIAS[i].weekday() not in p.sem_dobra_semana
-
-
-def custo_dia_cozinha(pessoas, sts, i):
-    if not dia_aberto(i):
-        return 0
-    c = 0
-    manha = [p for p in pessoas if p.turno == "manha"]
-    noite = [p for p in pessoas if p.turno == "noite"]
-    folga_m = sum(1 for p in manha if sts[p][i] == "F")
-    folga_n = sum(1 for p in noite if sts[p][i] == "F")
-    if folga_m >= 3:
-        c += GRAVE * (folga_m - 2)
-    por_nome = {p.nome: p for p in pessoas}
-    trio = [por_nome[n] for n in ("Rafael", "Miro", "Chef")]
-    for a, b in combinations(trio, 2):
-        if sts[a][i] == "F" and sts[b][i] == "F":
-            c += 50
-    if eh_domingo(i):
-        c += 50 * max(0, folga_m + folga_n - 3)  # domingo é turno único, sem dobra
-        return c
-    cobre_manha = sum(1 for p in noite if sts[p][i] == "W" and pode_dobrar_no_dia(p, i))
-    cobre_noite = sum(1 for p in manha if sts[p][i] == "W" and pode_dobrar_no_dia(p, i))
-    c += DOBRA_FALTANDO * max(0, folga_m - cobre_manha)
-    c += DOBRA_FALTANDO * max(0, folga_n - cobre_noite)
-    c += 5 * (folga_m ** 2 + folga_n ** 2)  # espalhar as folgas ao longo da semana
-    return c
-
-
-def custo_dia_pia(pessoas, sts, i):
-    if not dia_aberto(i):
-        return 0
-    folgas = sum(1 for p in pessoas if sts[p][i] == "F")
-    if eh_domingo(i):
-        return GRAVE if folgas == 3 else 0  # domingo: turno único, basta um
-    return COBERTURA * max(0, folgas - 1)
-
-
-def custo_dia_nenhum(pessoas, sts, i):
-    return 0
-
-
-# ---------------------------------------------------------------------------
-# Regras individuais extras
-# ---------------------------------------------------------------------------
-def extra_marcos(p, st):
-    return sum(30 for i in range(N) if st[i] == "F" and dia_aberto(i) and DIAS[i].weekday() in (0, 1))
-
-
-def extra_miro(p, st):
-    c = 0
-    for mes in (12, 1):
-        segundas = sum(1 for i in range(N)
-                       if DIAS[i].month == mes and DIAS[i].weekday() == 0 and st[i] == "F" and dia_aberto(i))
-        c += 200 * abs(segundas - 2)
-    return c
-
-
-def extra_joelma(rafael_st):
-    def f(p, st):
-        c = 0
+            fa, fb = self.x.get((p, i - 1, "F")), self.x.get((p, i, "F"))
+            if fa is not None and fb is not None:
+                self.custo.append(P_FOLGAS_SEGUIDAS * self.e(fa, fb))
+        for i in p.evitar_folga:
+            self.custo.append(P_EVITAR_DATA * self.folga(p, i))
         for i in range(N):
-            if st[i] != "F" or not dia_aberto(i):
-                continue
-            if rafael_st[i] == "F":
-                c += 200
-            if DIAS[i].weekday() == 5:
-                c += 30
-        return c
-    return f
+            if dia_aberto(i) and DIAS[i].weekday() in p.evitar_folga_semana:
+                self.custo.append(P_EVITAR_DIA_SEMANA * self.folga(p, i))
+        if p.segundas_folga_mes:
+            for mes in (12, 1):
+                seg = [i for i in range(N) if DIAS[i].weekday() == 0 and dia_aberto(i)
+                       and mes_do_dia(i) == mes and DIAS[i].month == mes]
+                self.desvio(sum(self.folga(p, i) for i in seg), p.segundas_folga_mes, P_MIRO_SEGUNDAS)
 
+    # -------------------------------------------------------- regras comuns
+    def pares_sem_folga_juntos(self):
+        por = {p.nome: p for p in self.pessoas}
+        for a, b in PARES_SEM_FOLGA_JUNTOS.get(self.setor, []):
+            for i in range(N):
+                if dia_aberto(i):
+                    self.m.Add(self.folga(por[a], i) + self.folga(por[b], i) <= 1)
 
-EXTRAS = {("Salão", "Marcos"): extra_marcos, ("Cozinha", "Miro"): extra_miro}
+    def equilibrar_dobras(self, grupo, peso=P_EQUILIBRIO_DOBRAS):
+        if len(grupo) < 2:
+            return {}
+        maxs = {}
+        for mes in (12, 1):
+            tot = [sum(self.v(p, i, "D") for i in range(N) if mes_do_dia(i) == mes) for p in grupo]
+            mx, mn = self.m.NewIntVar(0, 40, ""), self.m.NewIntVar(0, 40, "")
+            self.m.AddMaxEquality(mx, tot)
+            self.m.AddMinEquality(mn, tot)
+            self.custo.append(peso * (mx - mn))
+            maxs[mes] = (mx, mn)
+        return maxs
 
-
-# ---------------------------------------------------------------------------
-# Busca
-# ---------------------------------------------------------------------------
-def status_de(escolhas):
-    st = ["X" if i in FECHADO else "W" for i in range(N)]
-    for s in escolhas:
-        for i in s:
-            st[i] = "F"
-    return st
-
-
-def resolver_setor(pessoas, custo_dia, extras=None, iteracoes=120000, tentativas=4, semente=7):
-    extras = extras or {}
-    opcoes = {p: [opcoes_da_semana(p, s) for s in SEMANAS] for p in pessoas}
-    forcadas = {p: frozenset(todas_forcadas(p)) for p in pessoas}
-    variaveis = [(p, w) for p in pessoas for w in range(len(SEMANAS)) if len(opcoes[p][w]) > 1]
-    melhor_total, melhor = None, None
-
-    for t in range(tentativas):
-        rnd = random.Random(semente + t)
-        esc = {p: [rnd.choice(o) for o in opcoes[p]] for p in pessoas}
-        sts = {p: status_de(esc[p]) for p in pessoas}
-        cp = {p: custo_pessoa(p, sts[p], extras.get(p), forcadas[p]) for p in pessoas}
-        cd = [custo_dia(pessoas, sts, i) for i in range(N)]
-        total = sum(cp.values()) + sum(cd)
-        if not variaveis:
-            melhor_total, melhor = total, esc
-            break
-        temp_ini, temp_fim = 300.0, 0.5
-        for it in range(iteracoes):
-            temp = temp_ini * (temp_fim / temp_ini) ** (it / iteracoes)
-            p, w = rnd.choice(variaveis)
-            atual = esc[p][w]
-            nova = rnd.choice(opcoes[p][w])
-            if nova == atual:
-                continue
-            semana = SEMANAS[w]
-            antigo_st = sts[p][:]
-            for i in semana:
-                if i not in FECHADO:
-                    sts[p][i] = "W"
-            for i in nova:
-                sts[p][i] = "F"
-            novo_cp = custo_pessoa(p, sts[p], extras.get(p), forcadas[p])
-            novos_cd = {i: custo_dia(pessoas, sts, i) for i in semana}
-            delta = novo_cp - cp[p] + sum(novos_cd[i] - cd[i] for i in semana)
-            if delta <= 0 or rnd.random() < math.exp(-delta / temp):
-                esc[p][w] = nova
-                cp[p] = novo_cp
-                for i in semana:
-                    cd[i] = novos_cd[i]
-                total += delta
-            else:
-                sts[p] = antigo_st
-        if melhor_total is None or total < melhor_total:
-            melhor_total, melhor = total, {p: list(v) for p, v in esc.items()}
-    return {p: status_de(melhor[p]) for p in pessoas}, melhor_total
+    def resolver(self, segundos=90):
+        self.m.Minimize(sum(self.custo))
+        s = cp_model.CpSolver()
+        s.parameters.max_time_in_seconds = segundos
+        s.parameters.num_workers = 8
+        s.parameters.random_seed = 7
+        st = s.Solve(self.m)
+        if st not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+            raise RuntimeError(f"{self.setor}: sem solução ({s.StatusName(st)})")
+        escala = {}
+        for p in self.pessoas:
+            escala[p] = [next(c for (q, j, c), v in self.x.items() if q == p and j == i and s.Value(v))
+                         for i in range(N)]
+        return escala, s.ObjectiveValue(), s.StatusName(st)
 
 
 # ---------------------------------------------------------------------------
-# Códigos finais (T, F, X, B, D, M)
+# Setores
 # ---------------------------------------------------------------------------
-def codigos_basicos(st):
-    cod = []
-    for i, s in enumerate(st):
-        if s == "X":
-            cod.append("X")
-        elif s == "F":
-            cod.append("F")
-        elif eh_domingo(i):
-            cod.append("D")
-        else:
-            cod.append("T")
-    return cod
-
-
-def codigos_dupla(pessoas, sts):
-    cods = {p: codigos_basicos(sts[p]) for p in pessoas}
+def dupla(setor, pessoas):
+    """Bar e Sushi: nunca os dois de folga; quem fica faz dobra (exceto domingo)."""
+    md = Modelo(setor, pessoas)
     a, b = pessoas
     for i in range(N):
-        if eh_domingo(i) or not dia_aberto(i):
+        if not dia_aberto(i):
             continue
-        if sts[a][i] == "F" and sts[b][i] == "W":
-            cods[b][i] = "B"
-        elif sts[b][i] == "F" and sts[a][i] == "W":
-            cods[a][i] = "B"
-    return cods
+        md.m.Add(md.folga(a, i) + md.folga(b, i) <= 1)
+        if not domingo(i):
+            md.m.Add(md.v(b, i, "D") == md.folga(a, i))
+            md.m.Add(md.v(a, i, "D") == md.folga(b, i))
+    md.equilibrar_dobras(pessoas, 50)
+    return md.resolver(60)
 
 
-def codigos_pia(pessoas, sts):
+def salao(pessoas):
+    md = Modelo("Salão", pessoas)
+    md.pares_sem_folga_juntos()
+    for i in range(N):
+        if not dia_aberto(i):
+            continue
+        peso = P_COB_FIM_SEMANA if DIAS[i].weekday() >= 4 else P_COB_SEMANA
+        almoco = sum(md.trabalha(p, i) for p in pessoas)
+        jantar = sum(md.trabalha(p, i) for p in pessoas if p.papel == "salao")
+        md.falta(almoco, META_SALAO, peso)
+        md.falta(jantar, META_SALAO, peso)
+    return md.resolver(90)
+
+
+def cozinha(pessoas):
+    md = Modelo("Cozinha", pessoas)
+    md.pares_sem_folga_juntos()
+    manha = [p for p in pessoas if p.papel == "manha"]
+    noite = [p for p in pessoas if p.papel == "noite"]
+    por = {p.nome: p for p in pessoas}
+    trio = [por[n] for n in ("Rafael", "Miro", "Chef")]
+    for i in range(N):
+        if not dia_aberto(i):
+            continue
+        md.m.Add(sum(md.folga(p, i) for p in trio) <= 2)
+        for a, b in combinations(trio, 2):
+            fa, fb = md.x.get((a, i, "F")), md.x.get((b, i, "F"))
+            if fa is not None and fb is not None:
+                md.custo.append(P_DUPLA_DO_TRIO * md.e(fa, fb))
+        folgas_m = sum(md.folga(p, i) for p in manha)
+        exc = md.m.NewIntVar(0, 7, "")
+        md.m.Add(exc >= folgas_m - 2)
+        md.custo.append(P_MANHA_3_FOLGAS * exc)
+        ef_m = sum(md.trabalha(p, i) for p in manha) + sum(md.v(p, i, "D") for p in noite)
+        ef_n = sum(md.trabalha(p, i) for p in noite) + sum(md.v(p, i, "D") for p in manha)
+        peso = P_COB_FIM_SEMANA if DIAS[i].weekday() >= 4 else P_COB_SEMANA
+        md.falta(ef_m, META_COZINHA["manha"], peso)
+        md.falta(ef_n, META_COZINHA["noite"], peso)
+        for p in pessoas:
+            if (p, i, "D") in md.x:
+                md.custo.append(P_DOBRA * md.x[p, i, "D"])
+    altas = [p for p in pessoas if p.prioridade_dobra]
+    normais = [p for p in pessoas if p.pode_dobrar and not p.prioridade_dobra]
+    ga = md.equilibrar_dobras(altas)
+    gn = md.equilibrar_dobras(normais)
+    for mes in (12, 1):  # prioridade alta recebe ligeiramente mais
+        dif = md.m.NewIntVar(0, 40, "")
+        md.m.Add(dif >= gn[mes][0] - ga[mes][1])
+        md.custo.append(P_EQUILIBRIO_DOBRAS * dif)
+    return md.resolver(180)
+
+
+def pia(pessoas):
+    md = Modelo("Pia", pessoas)
+    md.pares_sem_folga_juntos()
     ilma, claudia, daniel = pessoas
-    cods = {p: codigos_basicos(sts[p]) for p in pessoas}
     for i in range(N):
-        if eh_domingo(i) or not dia_aberto(i) or sts[daniel][i] != "W":
+        if not dia_aberto(i):
             continue
-        fi, fc = sts[ilma][i] == "F", sts[claudia][i] == "F"
-        if fi and fc:
-            cods[daniel][i] = "B"
-        elif fi:
-            cods[daniel][i] = "M"
-    return cods
+        fi, fc, fd = md.folga(ilma, i), md.folga(claudia, i), md.folga(daniel, i)
+        if domingo(i):
+            md.falta(3 - fi - fc - fd, 2, P_COB_SEMANA)
+            continue
+        md.m.Add(md.v(daniel, i, "CM") <= fi)
+        md.m.Add(md.v(daniel, i, "CN") <= fc)
+        md.m.Add(md.v(daniel, i, "CM") >= fi - fd)
+        md.m.Add(md.v(daniel, i, "CN") >= fc - fd)
+        md.m.Add(md.v(daniel, i, "N") + fi <= 1)
+        md.m.Add(md.v(daniel, i, "N") + fc <= 1)
+        for f in (fi, fc):  # Daniel não deve folgar junto com quem ele cobre
+            if not isinstance(f, int) and not isinstance(fd, int):
+                md.custo.append(P_COBERTURA_PIA * md.e(f, fd))
+    return md.resolver(60)
 
 
-def codigos_cozinha(pessoas, sts):
-    """Distribui as dobras de forma proporcional ao peso de cada um."""
-    cods = {p: codigos_basicos(sts[p]) for p in pessoas}
-    manha = [p for p in pessoas if p.turno == "manha"]
-    noite = [p for p in pessoas if p.turno == "noite"]
-    dobras = {p: 0 for p in pessoas}
+def refeitorio(pessoas, rafael_cozinha):
+    md = Modelo("Refeitório", pessoas)
+    (joelma,) = pessoas
     for i in range(N):
-        if eh_domingo(i) or not dia_aberto(i):
-            continue
-        for faltam_de, cobrem in ((manha, noite), (noite, manha)):
-            faltas = sum(1 for p in faltam_de if sts[p][i] == "F")
-            candidatos = [p for p in cobrem if sts[p][i] == "W" and pode_dobrar_no_dia(p, i)
-                          and cods[p][i] == "T"]
-
-            def ordem(p):
-                ontem = 1 if i > 0 and cods[p][i - 1] == "B" else 0
-                return (dobras[p] / p.peso_dobra + ontem * 0.75, p.nome)
-
-            candidatos.sort(key=ordem)
-            for p in candidatos[:faltas]:
-                cods[p][i] = "B"
-                dobras[p] += 1
-    return cods
+        if dia_aberto(i) and rafael_cozinha[i] == "F":
+            md.m.Add(md.folga(joelma, i) == 0)
+    return md.resolver(30)
 
 
 def montar_escala():
-    """Devolve {setor: {pessoa: [códigos por dia]}} e a pontuação de cada setor."""
-    escala, pontos = {}, {}
-    from modelo import BAR, COZINHA, PIA, REFEITORIO, SALAO_EQUIPE, SUSHI
-
-    for nome, pessoas in (("Bar", BAR), ("Sushi", SUSHI)):
-        sts, pontos[nome] = resolver_setor(pessoas, custo_dia_dupla)
-        escala[nome] = codigos_dupla(pessoas, sts)
-
-    extras = {p: EXTRAS[(p.setor, p.nome)] for p in SALAO_EQUIPE if (p.setor, p.nome) in EXTRAS}
-    sts, pontos["Salão"] = resolver_setor(SALAO_EQUIPE, custo_dia_salao, extras)
-    escala["Salão"] = {p: codigos_basicos(sts[p]) for p in SALAO_EQUIPE}
-
-    extras = {p: EXTRAS[(p.setor, p.nome)] for p in COZINHA if (p.setor, p.nome) in EXTRAS}
-    sts_coz, pontos["Cozinha"] = resolver_setor(COZINHA, custo_dia_cozinha, extras, iteracoes=250000)
-    escala["Cozinha"] = codigos_cozinha(COZINHA, sts_coz)
-
-    sts, pontos["Pia"] = resolver_setor(PIA, custo_dia_pia)
-    escala["Pia"] = codigos_pia(PIA, sts)
-
-    rafael_coz = next(p for p in COZINHA if p.nome == "Rafael")
-    joelma = REFEITORIO[0]
-    sts, pontos["Refeitório"] = resolver_setor(
-        REFEITORIO, custo_dia_nenhum, {joelma: extra_joelma(sts_coz[rafael_coz])})
-    escala["Refeitório"] = {joelma: codigos_basicos(sts[joelma])}
-    return escala, pontos
+    from modelo import BAR, COZINHA, PIA, REFEITORIO, SALAO, SUSHI
+    escala, info = {}, {}
+    escala["Bar"], *info["Bar"] = dupla("Bar", BAR)
+    escala["Sushi"], *info["Sushi"] = dupla("Sushi", SUSHI)
+    escala["Salão"], *info["Salão"] = salao(SALAO)
+    escala["Cozinha"], *info["Cozinha"] = cozinha(COZINHA)
+    escala["Pia"], *info["Pia"] = pia(PIA)
+    rafael = next(p for p in COZINHA if p.nome == "Rafael")
+    escala["Refeitório"], *info["Refeitório"] = refeitorio(REFEITORIO, escala["Cozinha"][rafael])
+    return escala, info
