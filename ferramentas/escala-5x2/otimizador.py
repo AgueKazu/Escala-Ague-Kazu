@@ -10,7 +10,7 @@ from itertools import combinations
 from ortools.sat.python import cp_model
 
 from modelo import (
-    COLETIVA, DIAS, DOMINGOS, FECHADO, HORAS, LIMITE_SEMANAL_HORAS, META_COZINHA,
+    COLETIVA, DIAS, DOMINGOS, FECHADO, TODOS_TRABALHAM, HORAS, LIMITE_SEMANAL_HORAS, META_COZINHA,
     META_SALAO, N, PARES_SEM_FOLGA_JUNTOS, PROIBIDO_EM_SEGUIDA, SEMANAS, dia_aberto,
     domingo, mes_do_dia,
 )
@@ -63,7 +63,7 @@ class Modelo:
                 elif forcada(p, i):
                     opcoes = ["F"]
                 else:
-                    opcoes = ["F"] + codigos_trabalho(p, setor, i)
+                    opcoes = ([] if i in TODOS_TRABALHAM else ["F"]) + codigos_trabalho(p, setor, i)
                 vs = []
                 for c in opcoes:
                     v = self.m.NewBoolVar(f"{p.nome}_{i}_{c}")

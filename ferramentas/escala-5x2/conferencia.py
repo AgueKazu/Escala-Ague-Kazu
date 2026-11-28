@@ -9,7 +9,7 @@ Tipos de ocorrência:
 from itertools import combinations
 
 from modelo import (
-    COLETIVA, DIAS, DOMINGO_COLETIVO, DOMINGOS, FECHADO, HORAS, LIMITE_SEMANAL_HORAS,
+    COLETIVA, DIAS, DOMINGO_COLETIVO, DOMINGOS, FECHADO, TODOS_TRABALHAM, HORAS, LIMITE_SEMANAL_HORAS,
     META_COZINHA, META_SALAO, N, PARES_SEM_FOLGA_JUNTOS, PROIBIDO_EM_SEGUIDA, SEMANAS,
     dia_aberto, domingo, mes_do_dia,
 )
@@ -69,6 +69,9 @@ def conferir(escala):
                     add("Não atendida", setor, nome, i, "Dobra proibida neste dia da semana", "Dobra.")
                 if DIAS[i].weekday() in p.nao_trabalha and cod[i] not in DESCANSO:
                     add("Não atendida", setor, nome, i, "Dia em que não trabalha", "Escalado.")
+            for i in TODOS_TRABALHAM:
+                if cod[i] == "F" and not forcada(p, i):
+                    add("Não atendida", setor, nome, i, "Dia em que todos trabalham", "Está de folga.")
             for i in p.domingos_fixos + p.folgas_obrigatorias:
                 if cod[i] != "F":
                     add("Não atendida", setor, nome, i, "Folga fixa/obrigatória", "Não está de folga.")

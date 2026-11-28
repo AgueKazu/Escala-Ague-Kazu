@@ -74,6 +74,7 @@ LIMITE_SEMANAL_HORAS = 44
 FECHADO = {IDX[d(25, 12)], IDX[d(1, 1)]}  # restaurante fechado, não conta como folga
 COLETIVA = {IDX[d(30, 11)], IDX[d(31, 12)], IDX[d(2, 1)], IDX[d(3, 1)]}  # folga de todos
 DOMINGO_COLETIVO = IDX[d(3, 1)]
+TODOS_TRABALHAM = {IDX[d(4, 1)]}  # ninguém folga (exceto quem não trabalha nesse dia da semana)
 SEMANA_REVEILLON = next(w for w, s in enumerate(SEMANAS) if IDX[d(31, 12)] in s)
 
 DATAS_ESPECIAIS = [
@@ -82,6 +83,7 @@ DATAS_ESPECIAIS = [
     (d(31, 12), "Folga semanal de todos (cor vermelha)"),
     (d(1, 1), "Restaurante fechado, não conta como folga (FE, verde)"),
     (d(2, 1), "Folga semanal de todos (cor vermelha)"),
+    (d(4, 1), "Todos trabalham (exceto Moura, que não trabalha às segundas)"),
     (d(3, 1), "Folga coletiva: conta como o domingo de folga de janeiro de todos. "
               "Exceção ao limite de 2 folgas na semana de 28/12 a 03/01"),
 ]
@@ -226,6 +228,8 @@ DECISOES = [
      "Rafael e Miro (cozinha) ficam com 2 domingos de folga em janeiro: 03/01 + o fixo."),
     ("Semana do Réveillon", "31/12 e 02/01 são as 2 folgas; 03/01 é a 3ª folga (exceção). "
      "Todos trabalham 28, 29 e 30/12."),
+    ("Segunda 04/01", "Ninguém folga: toda a equipe volta ao trabalho. Moura continua de folga "
+     "por não trabalhar às segundas."),
     ("Edna", "Sábados e domingos são as suas 2 folgas semanais."),
     ("Moura", "Segundas e terças são as suas 2 folgas semanais (exceção às folgas seguidas). "
      "Como já tem 2 folgas por semana, não sobra domingo de folga em dezembro: fica sinalizado."),
