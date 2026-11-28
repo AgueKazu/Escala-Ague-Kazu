@@ -144,6 +144,8 @@ def conferir(escala):
             if coz[cp[a]][i] == "F" and coz[cp[b]][i] == "F":
                 add("Atenção", "Cozinha", f"{a} e {b}", i, "Evitar folga junto (Rafael, Miro, Chef)",
                     "Folga no mesmo dia.")
+        if coz[cp["Rafael"]][i] == "F" and coz[cp["Felix"]][i] == "F":
+            add("Exceção", "Cozinha", "Rafael e Felix", i, "Não folgar juntos", "Folga no mesmo dia.")
         if not eh_domingo(i):
             em = sum(1 for p in manha if coz[p][i] in ("T", "B")) + sum(1 for p in noite if coz[p][i] == "B")
             en = sum(1 for p in noite if coz[p][i] in ("T", "B")) + sum(1 for p in manha if coz[p][i] == "B")

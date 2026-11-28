@@ -129,14 +129,18 @@ def custo_dia_cozinha(pessoas, sts, i):
     folga_m = sum(1 for p in manha if sts[p][i] == "F")
     folga_n = sum(1 for p in noite if sts[p][i] == "F")
     if folga_m >= 3:
-        c += GRAVE * (folga_m - 2)
+        # Abaixo do peso dos domingos: pela ordem de prioridade, o domingo de folga vem antes
+        c += 400 * (folga_m - 2)
     por_nome = {p.nome: p for p in pessoas}
     trio = [por_nome[n] for n in ("Rafael", "Miro", "Chef")]
     for a, b in combinations(trio, 2):
         if sts[a][i] == "F" and sts[b][i] == "F":
             c += 50
+    if sts[por_nome["Rafael"]][i] == "F" and sts[por_nome["Felix"]][i] == "F":
+        c += GRAVE  # Rafael e Felix não podem folgar juntos
     if eh_domingo(i):
-        c += 50 * max(0, folga_m + folga_n - 3)  # domingo é turno único, sem dobra
+        # domingo é turno único, sem dobra: espalhar as folgas de domingo entre os domingos
+        c += 40 * max(0, folga_m + folga_n - 3) ** 2
         return c
     cobre_manha = sum(1 for p in noite if sts[p][i] == "W" and pode_dobrar_no_dia(p, i))
     cobre_noite = sum(1 for p in manha if sts[p][i] == "W" and pode_dobrar_no_dia(p, i))
