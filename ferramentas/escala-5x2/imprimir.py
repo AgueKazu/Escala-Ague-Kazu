@@ -1,7 +1,8 @@
 """Gera o PDF de impressão a partir da escala JÁ PRONTA no Excel (não monta a escala de novo).
 
 Uso (na raiz do projeto):
-    python3 ferramentas/escala-5x2/imprimir.py
+    python3 ferramentas/escala-5x2/imprimir.py            (todos os setores)
+    python3 ferramentas/escala-5x2/imprimir.py Cozinha    (só um setor)
 
 Esconde Edna e Moura e mostra só os calendários (um setor e mês por página A4 paisagem).
 """
@@ -43,14 +44,20 @@ def ler_escala():
 
 def main():
     escala = ler_escala()
+    setores, destino = SETORES, DESTINO
+    if len(sys.argv) > 1:
+        setores = [(s, ps) for s, ps in SETORES if s.lower() == sys.argv[1].lower()]
+        if not setores:
+            sys.exit("Setor não encontrado. Use: " + ", ".join(s for s, _ in SETORES))
+        destino = DESTINO.replace("-impressao.pdf", f"-{setores[0][0].lower()}.pdf")
     with tempfile.TemporaryDirectory() as tmp:
         docx = os.path.join(tmp, "escala-5x2-dez2026-jan2027-impressao.docx")
-        gerar_word(docx, escala, SETORES, ocultar=OCULTAR, simples=True)
+        gerar_word(docx, escala, setores, ocultar=OCULTAR, simples=True)
         soffice = shutil.which("soffice") or shutil.which("libreoffice")
         subprocess.run([soffice, "--headless", "--convert-to", "pdf", "--outdir", tmp, docx],
                        check=True, capture_output=True)
-        shutil.copy(docx[:-5] + ".pdf", DESTINO)
-    print("PDF de impressão:", DESTINO)
+        shutil.copy(docx[:-5] + ".pdf", destino)
+    print("PDF de impressão:", destino)
 
 
 if __name__ == "__main__":
