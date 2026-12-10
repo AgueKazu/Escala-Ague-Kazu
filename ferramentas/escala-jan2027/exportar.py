@@ -95,7 +95,7 @@ def descricao_setor(setor, escala, exc=()):
         txt = (f"Dia de dobra: entrada {h[0]}, saída {h[1]}, {h[2]} de intervalo – podem dobrar: {', '.join(nomes)}. "
                "A dobra aparece em laranja na tabela, com o horário dentro da célula.")
         if setor.nome == "Cozinha":
-            txt += " (O pedido não trouxe o horário da dobra da cozinha; foi usado 11:30 às 23:00, igual ao Sushi e à Pia. Se for outro, me avise.)"
+            txt += " (Horário da dobra da cozinha confirmado: 11:30 às 23:00, igual ao Sushi e à Pia.)"
         linhas.append((txt, "item"))
     if not tem_dobra:
         linhas.append(("Este setor não tem dobra.", "item"))
