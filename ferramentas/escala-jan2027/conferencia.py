@@ -1,6 +1,6 @@
 """Confere a escala pronta regra por regra e lista o que não foi possível cumprir."""
 
-from modelo import ABERTOS, DOMINGOS, SEMANAS, SETORES, dia_semana
+from modelo import ABERTOS, DOMINGOS, FOLGA_GERAL_27, SEMANAS, SETORES, dia_semana
 
 PARES_COZINHA = [("Felix", "Samuel"), ("Rafael", "Miro"), ("Moura", "Arten"), ("Chef", "Andressa")]
 
@@ -41,10 +41,11 @@ def conferir(escala):
             lin = e[p.nome]
             nome = f"{p.nome} ({s.nome})"
             for i, sem in enumerate(SEMANAS, 1):
-                if sum(lin[d] == "F" for d in sem) != 2:
-                    exc.append(f"{nome}: semana {i} sem 2 folgas")
+                esperado = 3 if p.folga_fim_de_semana and FOLGA_GERAL_27 in sem else 2
+                if sum(lin[d] == "F" for d in sem) != esperado:
+                    exc.append(f"{nome}: semana {i} sem {esperado} folgas")
             seq = 0
-            for d in ABERTOS:
+            for d in range(4, 32):
                 seq = 0 if lin[d] == "F" else seq + 1
                 if seq > 5:
                     exc.append(f"{nome}: mais de 5 dias seguidos até {dd(d)}")
@@ -53,7 +54,7 @@ def conferir(escala):
                     if lin[d] == "B" and dia_semana(d + 1) != 6 and lin[d + 1] != "F":
                         exc.append(f"{nome}: menos de 11h entre a dobra de {dd(d)} e o dia seguinte")
             if not p.folga_fim_de_semana:
-                for d in [3] + ABERTOS[:-1]:
+                for d in range(3, 31):
                     if lin[d] == "F" and lin[d + 1] == "F":
                         exc.append(f"{nome}: folgas seguidas em {dd(d)} e {dd(d + 1)} (evitar)")
     # salão
@@ -103,7 +104,8 @@ def conferir(escala):
             exc.append(f"Refeitório: Joelma de folga no sábado {dd(d)} (evitar)")
 
     ok = [
-        "Todos com 2 folgas em cada semana (segunda a domingo); 02/01 contado como folga da semana e 03/01 como domingo do mês.",
+        "Todos com 2 folgas em cada semana (segunda a domingo); 02/01 contado como folga da semana, 03/01 como domingo do mês "
+        "e 27/01 como folga geral (uma das 2 folgas da semana de 25 a 31/01; Edna fica com 3 nessa semana por não vir no fim de semana).",
         "Ninguém trabalha mais de 5 dias seguidos.",
         "Domingos de folga: homens 1 (03/01), mulheres 2 quinzenais (03/01 e 17/01); Edna folga todo fim de semana.",
         "11 horas entre jornadas em todas as dobras.",

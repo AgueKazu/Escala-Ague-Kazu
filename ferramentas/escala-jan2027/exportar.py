@@ -54,68 +54,134 @@ def totais(linha):
             sum(linha[d] == "F" for d in DOMINGOS))
 
 
-def descricao_setor(setor, escala):
+def _dias(lista):
+    return ", ".join(f"{d:02d}/01 ({NOMES_DIA[dia_semana(d)].lower()})" for d in lista) if lista else "nenhum"
+
+
+def excecoes_do_setor(setor, exc):
+    """Pontos de atenção que falam deste setor."""
+    return [t for t in exc if f"({setor.nome})" in t or t.startswith(setor.nome + ":")]
+
+
+def descricao_setor(setor, escala, exc=()):
     """Linhas da descrição detalhada que vai acima da tabela: (texto, tipo)."""
-    linhas = [("Horários", None)]
+    e = escala[setor.nome]
+    linhas = [("Resumo do setor", None)]
+    tem_dobra = any(p.dobra for p in setor.pessoas)
+    total_f = sum(v == "F" for n in e for v in e[n].values())
+    total_b = sum(v == "B" for n in e for v in e[n].values())
+    pres = {d: sum(e[n][d] != "F" for n in e) for d in ABERTOS}
+    menor = min(pres.values())
+    linhas.append((f"{len(setor.pessoas)} funcionários: {', '.join(p.nome for p in setor.pessoas)}. "
+                   f"Restaurante aberto em {len(ABERTOS)} dias de janeiro (fechado em 01/01 feriado, 02/01, 03/01 e 27/01 folga geral).", "item"))
+    linhas.append((f"No mês: {total_f} folgas no total do setor (média de {total_f / len(setor.pessoas):.0f} por pessoa, "
+                   f"contando 02/01, 03/01 e 27/01)" + (f" e {total_b} dobras" if tem_dobra else "") + ". "
+                   f"Pessoas trabalhando por dia aberto: de {menor} a {max(pres.values())}"
+                   + (f" (dias com {menor}: {_dias([d for d in ABERTOS if pres[d] == menor])})" if menor < len(setor.pessoas) else "")
+                   + ".", "item"))
+
+    linhas.append(("Horários de trabalho", None))
     grupos = {}
     for p in setor.pessoas:
         grupos.setdefault(p.horario, []).append(p.nome)
-    nomes_turno = {"08:00": "Manhã", "13:30": "Noite", "11:30": "Salão"}
+    nomes_turno = {"08:00": "Turno da manhã", "13:30": "Turno da noite", "11:30": "Turno do salão"}
     for h, nomes in grupos.items():
-        linhas.append((f"{nomes_turno[h[0]]}: {h[0]} às {h[1]} ({h[2]} de intervalo) – {', '.join(nomes)}.", "item"))
+        linhas.append((f"{nomes_turno[h[0]]}: entrada {h[0]}, saída {h[1]}, {h[2]} de intervalo – {', '.join(nomes)}.", "item"))
     dobras = {}
     for p in setor.pessoas:
         if p.dobra:
             dobras.setdefault(p.dobra, []).append(p.nome)
     for h, nomes in dobras.items():
-        linhas.append((f"Dobra: {h[0]} às {h[1]} ({h[2]} de intervalo) – podem dobrar: {', '.join(nomes)}.", "item"))
-    linhas.append((f"Domingo: {DOMINGO[0]} às {DOMINGO[1]} ({DOMINGO[2]} de intervalo) – todos, sem dobra.", "item"))
-    obs = [f"{p.nome} – {p.observacao}" for p in setor.pessoas if p.observacao]
-    if obs:
-        linhas.append(("Observações por pessoa: " + "; ".join(obs) + ".", "item"))
-    linhas.append(("Regras do setor", None))
+        txt = (f"Dia de dobra: entrada {h[0]}, saída {h[1]}, {h[2]} de intervalo – podem dobrar: {', '.join(nomes)}. "
+               "A dobra aparece em laranja na tabela, com o horário dentro da célula.")
+        if setor.nome == "Cozinha":
+            txt += " (O pedido não trouxe o horário da dobra da cozinha; foi usado 11:30 às 23:00, igual ao Sushi e à Pia. Se for outro, me avise.)"
+        linhas.append((txt, "item"))
+    if not tem_dobra:
+        linhas.append(("Este setor não tem dobra.", "item"))
+    linhas.append((f"Domingos (10, 17, 24 e 31/01): horário único das {DOMINGO[0]} às {DOMINGO[1]}, {DOMINGO[2]} de intervalo, "
+                   "para todos que trabalham, sem dobra. Aparecem em rosa.", "item"))
+
+    linhas.append(("Equipe e observações de cada pessoa", None))
+    for p in setor.pessoas:
+        partes = [f"{p.nome}: {nomes_turno[p.horario[0]].lower()} ({p.horario[0]}–{p.horario[1]})"]
+        partes.append("mulher – 2 domingos de folga quinzenais (03 e 17/01)" if p.mulher and not p.folga_fim_de_semana
+                      else "folga todo sábado e domingo" if p.folga_fim_de_semana
+                      else "homem – 1 domingo de folga no mês (03/01)")
+        partes.append(f"dobra {p.dobra[0]}–{p.dobra[1]}" if p.dobra else "não faz dobra")
+        if p.observacao:
+            partes.append(p.observacao)
+        linhas.append((" · ".join(partes) + ".", "item"))
+
+    linhas.append(("Regras do setor (como foram pedidas)", None))
     linhas += [(t, "item") for t in setor.regras]
-    mulheres = [p.nome for p in setor.pessoas if p.mulher and not p.folga_fim_de_semana]
-    homens = [p.nome for p in setor.pessoas if not p.mulher]
-    if mulheres:
-        linhas.append((f"Mulheres com 2 domingos de folga quinzenais: {', '.join(mulheres)}.", "item"))
-    if homens:
-        linhas.append((f"Homens com 1 domingo de folga no mês: {', '.join(homens)}.", "item"))
-    linhas.append(("Como ler a tabela", None))
-    linhas.append(("Cada linha é um funcionário e cada coluna um dia de janeiro (data e dia da semana no cabeçalho cinza). "
-                   "Dentro da célula está o horário de entrada e de saída do dia. FOLGA em vermelho, FER (feriado) em verde, "
-                   "dobra em laranja com o horário da dobra, domingo em rosa com o horário de domingo. "
-                   "No fim de cada linha: total de folgas no mês (inclui 02/01 e 03/01), total de dobras e domingos de folga.", "item"))
+
+    linhas.append(("Conferência deste setor", None))
+    meus = excecoes_do_setor(setor, exc)
+    if meus:
+        linhas.append(("Tudo foi cumprido, exceto os pontos abaixo (não couberam junto com as outras regras):", "item"))
+        linhas += [("⚠ " + t, "item") for t in meus]
+        if setor.nome == "Salão":
+            linhas.append(("Por que o salão não fecha 6 todos os dias: com 8 pessoas e 2 folgas cada, são 16 folgas por semana. "
+                           "Como os homens trabalham todo domingo, as folgas caem de segunda a sábado e sobram cerca de 5,3 pessoas por dia. "
+                           "Os dias com 5 ficam de preferência de segunda a quarta; no domingo 17/01 as 3 mulheres folgam juntas (regra quinzenal). "
+                           "Com mais uma pessoa no salão, todos os dias passam a ter 6.", "item"))
+        if setor.nome == "Cozinha":
+            linhas.append(("Por que a cozinha não fecha 7 e 6 em todos os dias: quem é da manhã e dobra termina às 23:00 e só pode voltar "
+                           "às 08:00 se tiver 11h de descanso, então a dobra da manhã só pode cair no sábado ou na véspera da própria folga. "
+                           "Somando Rony, Jair e Edna sem dobra e Rafael sem dobra terça e quarta, faltam vagas de dobra em alguns dias.", "item"))
+    else:
+        linhas.append(("✔ Todas as regras deste setor e as regras gerais foram cumpridas.", "item"))
+
     linhas.append(("Resumo por funcionário", None))
-    e = escala[setor.nome]
     for p in setor.pessoas:
         lin = e[p.nome]
         folgas = [d for d in DIAS if lin[d] == "F"]
-        dobras = [d for d in DIAS if lin[d] == "B"]
+        dobras_p = [d for d in DIAS if lin[d] == "B"]
         dom_trab = [d for d in DOMINGOS if lin[d] != "F"]
         trab = sum(lin[d] in ("T", "B") for d in DIAS)
         por_semana = "; ".join(
             f"{sem[0]:02d}–{sem[-1]:02d}: " + ", ".join(f"{d:02d} ({NOMES_DIA[dia_semana(d)].lower()})"
+                                                       + (" geral" if d == 27 else "")
                                                        for d in sem if lin[d] == "F")
             for sem in SEMANAS)
-        txt = (f"{p.nome} ({p.horario[0]}–{p.horario[1]}): {trab} dias de trabalho e {len(folgas)} folgas. "
+        seq, maior = 0, 0
+        for d in range(4, 32):
+            seq = 0 if lin[d] == "F" else seq + 1
+            maior = max(maior, seq)
+        txt = (f"{p.nome} ({p.horario[0]}–{p.horario[1]}): {trab} dias de trabalho, {len(folgas)} folgas"
+               + (f", {len(dobras_p)} dobras" if p.dobra else "") +
+               f", no máximo {maior} dias seguidos. "
                f"Folgas por semana – 28/12–03/01: 02 (sáb) e 03 (dom); {por_semana}. "
-               f"Dobras: {', '.join(f'{d:02d}' for d in dobras) if dobras else 'nenhuma'}"
-               f"{f' ({p.dobra[0]}–{p.dobra[1]})' if dobras else ''}. "
+               + (f"Dobras: {_dias(dobras_p)} ({p.dobra[0]}–{p.dobra[1]}). " if p.dobra else "") +
                f"Domingos trabalhados: {', '.join(f'{d:02d}' for d in dom_trab) if dom_trab else 'nenhum'}.")
         linhas.append((txt, "item"))
+
     linhas.append(("Folgas e dobras dia a dia", None))
-    linhas.append(("01/01 (sex): feriado, restaurante fechado. 02/01 (sáb) e 03/01 (dom): folga de toda a equipe.", "item"))
-    for d in ABERTOS:
+    linhas.append(("01/01 (sex): feriado, restaurante fechado (não conta como folga). "
+                   "02/01 (sáb) e 03/01 (dom): folga de toda a equipe.", "item"))
+    cont = dict(contagens(escala)[setor.nome])
+    for d in range(4, 32):
+        if d == 27:
+            linhas.append(("27/01 (qua): folga geral de toda a equipe (conta como folga da semana).", "item"))
+            continue
         fol = [p.nome for p in setor.pessoas if e[p.nome][d] == "F"]
         dob = [p.nome for p in setor.pessoas if e[p.nome][d] == "B"]
-        trab = len(setor.pessoas) - len(fol)
         partes = [f"{d:02d}/01 ({NOMES_DIA[dia_semana(d)].lower()}{', horário de domingo' if dia_semana(d) == 6 else ''})",
-                  f"trabalham {trab}",
+                  f"trabalham {len(setor.pessoas) - len(fol)}",
                   "folga: " + (", ".join(fol) if fol else "ninguém")]
-        if any(p.dobra for p in setor.pessoas) and dia_semana(d) != 6:
+        if tem_dobra and dia_semana(d) != 6:
             partes.append("dobra: " + (", ".join(dob) if dob else "ninguém"))
+        if setor.nome == "Cozinha" and dia_semana(d) != 6:
+            partes.append(f"manhã {cont['Manhã (meta 7)'][d]}/7, noite {cont['Noite (meta 6)'][d]}/6")
         linhas.append((" · ".join(partes) + ".", "item"))
+
+    linhas.append(("Como ler a tabela", None))
+    linhas.append(("Cada linha é um funcionário e cada coluna um dia de janeiro (data e dia da semana no cabeçalho cinza; domingos com o dia em rosa). "
+                   "Dentro da célula está o horário de entrada e de saída do dia. FOLGA em vermelho, FER (feriado) em verde, "
+                   "dobra em laranja com o horário da dobra, domingo trabalhado em rosa com o horário de domingo. "
+                   "No fim de cada linha: total de folgas no mês (inclui 02/01, 03/01 e 27/01; o feriado não conta), total de dobras e domingos de folga. "
+                   "Na última linha, quantas pessoas trabalham em cada dia.", "item"))
     linhas.append(("Regras gerais", None))
     linhas += [(t, "geral") for t in REGRAS_GERAIS]
     return linhas
@@ -170,7 +236,7 @@ def gerar_excel(caminho, escala, ok, exc):
         ultima = 1 + nd + 3
         ws.cell(1, 1, f"{TITULO} · {s.nome}").font = Font(bold=True, size=16, color=CORES["titulo"])
         r = 2
-        for txt, tipo in descricao_setor(s, escala):
+        for txt, tipo in descricao_setor(s, escala, exc):
             r += 1
             c = ws.cell(r, 1, txt if tipo is None else "• " + txt)
             ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=ultima)
@@ -366,16 +432,11 @@ def gerar_word(caminho, escala, ok, exc):
     for s in SETORES:
         doc.add_page_break()
         titulo(f"{TITULO} · {s.nome}")
-        for txt, tipo in descricao_setor(s, escala):
-            if tipo is None and txt != "Regras gerais":
+        for txt, tipo in descricao_setor(s, escala, exc):
+            if tipo is None:
                 subtitulo(txt)
-            elif tipo == "item":
+            else:
                 item(txt)
-        subtitulo("Regras gerais")
-        item("5x2 (duas folgas por semana, segunda a domingo); máximo 5 dias seguidos; evitar folgas seguidas; "
-             "11h entre jornadas; 01/01 feriado fechado (não conta como folga); 02/01 folga geral da semana; "
-             "03/01 folga geral (domingo do mês); homens 1 domingo de folga (03/01), mulheres 2 quinzenais (03 e 17/01). "
-             "Detalhes na primeira página.")
         doc.add_page_break()
         titulo(f"{TITULO} · {s.nome} · escala do mês", 13)
         legenda()

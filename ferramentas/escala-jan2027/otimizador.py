@@ -7,8 +7,8 @@ que conseguir e a conferência lista o que sobrar.
 
 from ortools.sat.python import cp_model
 
-from modelo import (ABERTOS, DOMINGO_MULHERES, DOMINGOS, FOLGAS_FIXAS, SEGUNDAS, SEMANAS, SETORES,
-                    dia_semana)
+from modelo import (ABERTOS, DOMINGO_MULHERES, DOMINGOS, FOLGA_GERAL_27, FOLGAS_FIXAS, SEGUNDAS, SEMANAS,
+                    SETORES, dia_semana)
 
 
 def montar_escala(tempo=120):
@@ -29,14 +29,17 @@ def montar_escala(tempo=120):
                 if p.dobra and dia_semana(d) != 6 and dia_semana(d) not in p.sem_dobra_dias:
                     b[k + (d,)] = m.NewBoolVar(f"b_{s.nome}_{p.nome}_{d}")
                     m.Add(b[k + (d,)] + f[k + (d,)] <= 1)
-            F = lambda d, k=k: f[k + (d,)]  # noqa: E731
+            # folgas fixas (02, 03 e 27/01) valem 1; os outros dias são escolhidos
+            F = lambda d, k=k: 1 if d in FOLGAS_FIXAS else f[k + (d,)]  # noqa: E731
 
-            # 5x2: duas folgas por semana
+            # 5x2: duas folgas por semana (27/01 já é uma delas na última semana).
+            # Edna folga todo sábado e domingo; na semana de 27/01 fica com 3 folgas.
             for sem in SEMANAS:
-                m.Add(sum(F(d) for d in sem) == 2)
+                extra = 1 if p.folga_fim_de_semana and FOLGA_GERAL_27 in sem else 0
+                m.Add(sum(F(d) for d in sem) == 2 + extra)
             # no máximo 5 dias seguidos (02 e 03/01 são folga, a contagem começa em 04/01)
-            for i in range(len(ABERTOS) - 5):
-                m.Add(sum(F(d) for d in ABERTOS[i:i + 6]) >= 1)
+            for ini in range(4, 32 - 5):
+                m.Add(sum(F(d) for d in range(ini, ini + 6)) >= 1)
 
             # domingos
             if p.folga_fim_de_semana:
@@ -55,7 +58,7 @@ def montar_escala(tempo=120):
             # evitar folgas seguidas (03/01 + 04/01 também conta)
             if not p.folga_fim_de_semana:
                 P(60, F(4))  # seria a 3ª folga seguida (02, 03 e 04)
-                for d in ABERTOS[:-1]:
+                for d in range(4, 31):
                     v = m.NewBoolVar("")
                     m.Add(v >= F(d) + F(d + 1) - 1)
                     P(6, v)

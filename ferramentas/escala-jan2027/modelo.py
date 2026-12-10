@@ -19,8 +19,9 @@ def dia_semana(d):
 FERIADO = 1  # 01/01: restaurante fechado, não conta como folga
 FOLGA_GERAL = 2  # 02/01: conta como a folga da semana de 28/12 a 03/01 (toda a equipe)
 DOMINGO_GERAL = 3  # 03/01: conta como o domingo de folga do mês (toda a equipe)
-FOLGAS_FIXAS = (FOLGA_GERAL, DOMINGO_GERAL)
-ABERTOS = [d for d in DIAS if d not in (FERIADO,) + FOLGAS_FIXAS]  # 04/01 a 31/01 (escala montada)
+FOLGA_GERAL_27 = 27  # 27/01 (quarta): folga geral de toda a equipe, conta como uma das 2 folgas da semana
+FOLGAS_FIXAS = (FOLGA_GERAL, DOMINGO_GERAL, FOLGA_GERAL_27)
+ABERTOS = [d for d in DIAS if d not in (FERIADO,) + FOLGAS_FIXAS]  # 04/01 a 31/01, menos 27/01
 DOMINGOS = [d for d in DIAS if dia_semana(d) == 6]  # 03, 10, 17, 24, 31
 # Domingos de folga: homens só 03/01; mulheres 03/01 e 17/01 (quinzenal)
 DOMINGO_MULHERES = 17
@@ -150,9 +151,13 @@ REGRAS_GERAIS = [
     "Domingos: horário único das 10:30 às 19:54 (1h de intervalo), sem dobra.",
     "Domingo de folga: homens 1 por mês (03/01); mulheres 2 por mês, quinzenalmente (03/01 e 17/01). "
     "Os outros domingos (10, 24 e 31; e 17 para os homens) são de trabalho.",
-    "Semanas do mês (segunda a domingo): 04 a 10, 11 a 17, 18 a 24 e 25 a 31, cada uma com 2 folgas por pessoa.",
+    "27/01 (quarta): folga geral de toda a equipe, contada como uma das 2 folgas da semana de 25 a 31/01 "
+    "(cada pessoa tem só mais 1 folga nessa semana).",
+    "Semanas do mês (segunda a domingo): 04 a 10, 11 a 17, 18 a 24 e 25 a 31, cada uma com 2 folgas por pessoa. "
+    "Na conta do mês entram 02/01, 03/01 e 27/01; o feriado de 01/01 não entra.",
     "Nunca mais de 5 dias seguidos de trabalho.",
-    "Evitar duas folgas em dias seguidos (02 e 03/01 são seguidas para todos por causa das regras acima; Edna folga sábado e domingo).",
+    "Evitar duas folgas em dias seguidos (02 e 03/01 são seguidas para todos por causa das regras acima; Edna folga sábado e domingo). "
+    "Também se evita folga em 26/01 e 28/01, colada na folga geral de 27/01.",
     "Intervalo de 11 horas entre jornadas: quem faz dobra (termina às 23:00) não pode entrar às 08:00 no dia seguinte. "
     "Por isso a dobra de quem é da manhã cai no sábado (domingo começa às 10:30) ou na véspera da própria folga.",
 ]
