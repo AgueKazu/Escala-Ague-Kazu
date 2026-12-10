@@ -82,19 +82,19 @@ SUSHI = Setor("Sushi", [
 ])
 
 SALAO_S = Setor("Salão", [
-    Pessoa("Juliana", "manha", MANHA, mulher=True, observacao="Só um turno (manhã); fora da contagem do mínimo de 5"),
+    Pessoa("Juliana", "manha", MANHA, mulher=True, observacao="Só um turno (manhã, 08:00 às 17:24); conta como 1 pessoa no dia"),
     Pessoa("Elaine", "salao", SALAO, mulher=True, observacao="Não folga junto com Marcos"),
     Pessoa("Sivanilda", "salao", SALAO, mulher=True),
-    Pessoa("Marcos", "salao", SALAO, observacao="Não folga junto com Elaine"),
+    Pessoa("Marcos", "salao", SALAO, observacao="Não folga junto com Elaine nem com Miro (cozinha)"),
     Pessoa("Adriano", "salao", SALAO, observacao="Não folga junto com Guilherme"),
     Pessoa("Guilherme", "salao", SALAO, observacao="Não folga junto com Adriano"),
     Pessoa("Jonatan", "salao", SALAO),
     Pessoa("Candidato", "salao", SALAO, observacao="Vaga em contratação"),
 ], [
     "Sem dobra no salão.",
-    "Mínimo de 5 pessoas por dia no turno das 11:30 (Juliana conta só no turno da manhã).",
-    "Quando não dá para ter 5, o dia com 4 fica de segunda a quinta.",
-    "Elaine e Marcos não folgam juntos; Guilherme e Adriano não folgam juntos.",
+    "Mínimo de 6 pessoas trabalhando por dia (Juliana conta como 1, só no turno da manhã).",
+    "Quando não dá para ter 6, o dia com 5 pessoas fica de segunda a quarta-feira.",
+    "Elaine e Marcos não folgam juntos; Guilherme e Adriano não folgam juntos; Marcos não folga junto com Miro (cozinha).",
 ])
 
 COZINHA = Setor("Cozinha", [
@@ -111,7 +111,7 @@ COZINHA = Setor("Cozinha", [
     Pessoa("Andressa", "noite", NOITE, mulher=True, dobra=DOBRA_1130, observacao="Cobre Chef"),
     Pessoa("Samuel", "noite", NOITE, dobra=DOBRA_1130, observacao="Cobre Felix"),
     Pessoa("Miro", "noite", NOITE, dobra=DOBRA_1130, segundas_folga=2,
-           observacao="Folga fixa em duas segundas-feiras; cobre Rafael"),
+           observacao="Folga fixa em duas segundas-feiras; cobre Rafael; não folga junto com Marcos (salão)"),
     Pessoa("Daniela", "noite", NOITE, mulher=True, dobra=DOBRA_1130, observacao="Dobra nos dias que faltam"),
     Pessoa("Arten", "noite", NOITE, dobra=DOBRA_1130, observacao="Cobre Moura"),
 ], [

@@ -89,18 +89,24 @@ def montar_escala(tempo=120):
         m.Add(Bx("Pia", "Daniel", d) == Fx("Pia", "Ilma", d))
 
     # ---------------- Salão ----------------
-    principais = [p.nome for p in pessoas["Salão"].values() if p.turno == "salao"]
+    todos_salao = list(pessoas["Salão"])
     for d in ABERTOS:
         m.Add(Fx("Salão", "Elaine", d) + Fx("Salão", "Marcos", d) <= 1)
         m.Add(Fx("Salão", "Guilherme", d) + Fx("Salão", "Adriano", d) <= 1)
-        trabalhando = sum(1 - Fx("Salão", n, d) for n in principais)
-        falta = m.NewIntVar(0, 2, "")
-        m.Add(trabalhando + falta >= 5)
-        if dia_semana(d) <= 3:  # segunda a quinta: pode ficar com 4
-            m.Add(falta <= 1)
-            P(100, falta)
+        m.Add(Fx("Salão", "Marcos", d) + Fx("Cozinha", "Miro", d) <= 1)
+        trabalhando = sum(1 - Fx("Salão", n, d) for n in todos_salao)
+        # meta 6; dia com 5 só de segunda a quarta; abaixo de 5 só se não houver outro jeito
+        falta6 = m.NewBoolVar("")
+        falta5 = m.NewIntVar(0, 3, "")
+        m.Add(trabalhando + falta6 + falta5 >= 6)
+        m.Add(falta5 <= 3 * falta6)
+        if dia_semana(d) <= 2:
+            P(100, falta6)
+        elif dia_semana(d) == 3:
+            P(700, falta6)
         else:
-            P(2000, falta)
+            P(2500, falta6)
+        P(5000, falta5)
 
     # ---------------- Cozinha ----------------
     coz = pessoas["Cozinha"]

@@ -104,6 +104,18 @@ def descricao_setor(setor, escala):
                f"{f' ({p.dobra[0]}–{p.dobra[1]})' if dobras else ''}. "
                f"Domingos trabalhados: {', '.join(f'{d:02d}' for d in dom_trab) if dom_trab else 'nenhum'}.")
         linhas.append((txt, "item"))
+    linhas.append(("Folgas e dobras dia a dia", None))
+    linhas.append(("01/01 (sex): feriado, restaurante fechado. 02/01 (sáb) e 03/01 (dom): folga de toda a equipe.", "item"))
+    for d in ABERTOS:
+        fol = [p.nome for p in setor.pessoas if e[p.nome][d] == "F"]
+        dob = [p.nome for p in setor.pessoas if e[p.nome][d] == "B"]
+        trab = len(setor.pessoas) - len(fol)
+        partes = [f"{d:02d}/01 ({NOMES_DIA[dia_semana(d)].lower()}{', horário de domingo' if dia_semana(d) == 6 else ''})",
+                  f"trabalham {trab}",
+                  "folga: " + (", ".join(fol) if fol else "ninguém")]
+        if any(p.dobra for p in setor.pessoas) and dia_semana(d) != 6:
+            partes.append("dobra: " + (", ".join(dob) if dob else "ninguém"))
+        linhas.append((" · ".join(partes) + ".", "item"))
     linhas.append(("Regras gerais", None))
     linhas += [(t, "geral") for t in REGRAS_GERAIS]
     return linhas

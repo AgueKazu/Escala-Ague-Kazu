@@ -15,8 +15,7 @@ def contagens(escala):
     for s in SETORES:
         e = escala[s.nome]
         if s.nome == "Salão":
-            nomes = [p.nome for p in s.pessoas if p.turno == "salao"]
-            linhas[s.nome] = [("Turno 11:30 (mín. 5)", {d: sum(e[n][d] != "F" for n in nomes) for d in ABERTOS})]
+            linhas[s.nome] = [("Pessoas no dia (mín. 6)", {d: sum(e[n][d] != "F" for n in e) for d in ABERTOS})]
         elif s.nome == "Cozinha":
             manha = [p.nome for p in s.pessoas if p.turno == "manha"]
             noite = [p.nome for p in s.pessoas if p.turno == "noite"]
@@ -59,12 +58,13 @@ def conferir(escala):
                         exc.append(f"{nome}: folgas seguidas em {dd(d)} e {dd(d + 1)} (evitar)")
     # salão
     e = escala["Salão"]
-    nomes = [p.nome for p in SETORES[2].pessoas if p.turno == "salao"]
     for d in ABERTOS:
-        n = sum(e[x][d] != "F" for x in nomes)
-        if n < 5:
-            dia = ["segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo"][dia_semana(d)]
-            exc.append(f"Salão: {dd(d)} ({dia}) com {n} pessoas no turno das 11:30")
+        n = sum(e[x][d] != "F" for x in e)
+        dia = ["segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo"][dia_semana(d)]
+        if n < 5 or (n < 6 and dia_semana(d) > 2):
+            exc.append(f"Salão: {dd(d)} ({dia}) com {n} pessoas (meta 6; 5 só de segunda a quarta)")
+        if e["Marcos"][d] == "F" and escala["Cozinha"]["Miro"][d] == "F":
+            exc.append(f"Salão: Marcos e Miro (cozinha) de folga em {dd(d)}")
     # cozinha
     e = escala["Cozinha"]
     cont = dict(contagens(escala)["Cozinha"])
@@ -111,7 +111,7 @@ def conferir(escala):
         f"Domingos: {', '.join(dd(x) for x in DOMINGOS)} com horário das 10:30 às 19:54.",
     ]
     if not any(t.startswith("Salão:") for t in exc):
-        ok.append("Salão com no mínimo 5 pessoas no turno das 11:30 todos os dias.")
+        ok.append("Salão com no mínimo 6 pessoas por dia; dias com 5 só de segunda a quarta; Marcos nunca folga junto com Miro.")
     if not any("abaixo da meta" in t for t in exc):
         ok.append("Cozinha com 7 na manhã e 6 na noite de segunda a sábado, com as dobras.")
     if not any("não coberta" in t or "outra pessoa" in t for t in exc):

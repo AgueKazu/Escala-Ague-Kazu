@@ -27,6 +27,9 @@ def main():
     escala, pontos, status = montar_escala()
     print(f"Resultado do otimizador: {status} (penalidade {pontos:.0f})")
     ok, exc = conferir(escala)
+    from conferencia import contagens
+    c = dict(contagens(escala)["Cozinha"])
+    print("Cozinha manhã/noite por dia:", {d: (c["Manhã (meta 7)"][d], c["Noite (meta 6)"][d]) for d in c["Manhã (meta 7)"]})
     print(f"Pontos de atenção: {len(exc)}")
     for t in exc:
         print("  -", t)
