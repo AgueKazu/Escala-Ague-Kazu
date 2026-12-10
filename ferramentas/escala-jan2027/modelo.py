@@ -1,0 +1,153 @@
+"""Equipe, datas e regras da escala 5x2 de janeiro/2027, por setor.
+
+Tudo o que é regra da casa fica neste arquivo. O otimizador (otimizador.py) lê daqui.
+"""
+
+import datetime as dt
+from dataclasses import dataclass, field
+
+ANO, MES = 2027, 1
+DIAS = list(range(1, 32))  # 1 a 31 de janeiro
+NOMES_DIA = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"]
+
+
+def dia_semana(d):
+    """0 = segunda ... 6 = domingo."""
+    return dt.date(ANO, MES, d).weekday()
+
+
+FERIADO = 1  # 01/01: restaurante fechado, não conta como folga
+FOLGA_GERAL = 2  # 02/01: conta como a folga da semana de 28/12 a 03/01 (toda a equipe)
+ABERTOS = [d for d in DIAS if d not in (FERIADO, FOLGA_GERAL)]  # 03/01 a 31/01
+DOMINGOS = [d for d in DIAS if dia_semana(d) == 6]  # 03, 10, 17, 24, 31
+# 03/01 é o 1º domingo do mês: 2º = 10/01, 3º = 17/01, 4º = 24/01, 5º = 31/01
+SEMANAS = [list(range(i, i + 7)) for i in (4, 11, 18, 25)]  # segunda a domingo, 2 folgas cada
+SEGUNDAS = [d for d in DIAS if dia_semana(d) == 0]
+
+# Horários
+MANHA = ("08:00", "17:24", "1h")
+NOITE = ("13:30", "22:48", "1h")
+SALAO = ("11:30", "21:54", "2h")
+DOMINGO = ("10:30", "19:54", "1h")
+DOBRA_BAR = ("11:00", "23:00", "2h")
+DOBRA_1130 = ("11:30", "23:00", "2h")  # Sushi, Pia e Cozinha
+
+
+@dataclass
+class Pessoa:
+    nome: str
+    turno: str  # "manha", "noite" ou "salao"
+    horario: tuple
+    mulher: bool = False
+    domingos_fixos: list = field(default_factory=list)  # domingos de folga já definidos
+    dobra: tuple | None = None  # horário da dobra (None = não faz dobra)
+    sem_dobra_dias: set = field(default_factory=set)  # dias da semana sem dobra (0 = segunda)
+    folga_fim_de_semana: bool = False  # folga fixa todo sábado e domingo
+    segundas_folga: int = 0  # quantidade de segundas de folga no mês
+    observacao: str = ""
+
+    @property
+    def chave(self):
+        return self.nome
+
+
+@dataclass
+class Setor:
+    nome: str
+    pessoas: list
+    regras: list  # textos para a descrição
+
+
+BAR = Setor("Bar", [
+    Pessoa("Rafael", "manha", MANHA, domingos_fixos=[24], dobra=DOBRA_BAR,
+           observacao="Folga fixa no 4º domingo (24/01)"),
+    Pessoa("Vinicius", "noite", NOITE, domingos_fixos=[17], dobra=DOBRA_BAR,
+           observacao="Folga fixa no 3º domingo (17/01)"),
+], [
+    "Quando um folga, o outro faz dobra das 11:00 às 23:00 (2h de intervalo).",
+    "Os dois nunca folgam no mesmo dia.",
+])
+
+SUSHI = Setor("Sushi", [
+    Pessoa("Diogo", "manha", MANHA, domingos_fixos=[17], dobra=DOBRA_1130,
+           observacao="Folga fixa no 3º domingo (17/01)"),
+    Pessoa("Allan", "noite", NOITE, domingos_fixos=[24], dobra=DOBRA_1130,
+           observacao="Folga fixa no 4º domingo (24/01)"),
+], [
+    "Quando um folga, o outro faz dobra das 11:30 às 23:00 (2h de intervalo).",
+    "Os dois nunca folgam no mesmo dia.",
+])
+
+SALAO_S = Setor("Salão", [
+    Pessoa("Juliana", "manha", MANHA, mulher=True, observacao="Só um turno (manhã); fora da contagem do mínimo de 5"),
+    Pessoa("Elaine", "salao", SALAO, mulher=True, observacao="Não folga junto com Marcos"),
+    Pessoa("Sivanilda", "salao", SALAO, mulher=True),
+    Pessoa("Marcos", "salao", SALAO, observacao="Não folga junto com Elaine"),
+    Pessoa("Adriano", "salao", SALAO, observacao="Não folga junto com Guilherme"),
+    Pessoa("Guilherme", "salao", SALAO, observacao="Não folga junto com Adriano"),
+    Pessoa("Jonatan", "salao", SALAO),
+    Pessoa("Candidato", "salao", SALAO, observacao="Vaga em contratação"),
+], [
+    "Sem dobra no salão.",
+    "Mínimo de 5 pessoas por dia no turno das 11:30 (Juliana conta só no turno da manhã).",
+    "Quando não dá para ter 5, o dia com 4 fica de segunda a quinta.",
+    "Elaine e Marcos não folgam juntos; Guilherme e Adriano não folgam juntos.",
+])
+
+COZINHA = Setor("Cozinha", [
+    Pessoa("Rafael", "manha", MANHA, domingos_fixos=[17], dobra=DOBRA_1130, sem_dobra_dias={1, 2},
+           observacao="Folga fixa no 3º domingo (17/01); sem dobra terça e quarta; cobre Miro"),
+    Pessoa("Felix", "manha", MANHA, dobra=DOBRA_1130, observacao="Cobre Samuel"),
+    Pessoa("Rony", "manha", MANHA, observacao="Não faz dobra"),
+    Pessoa("Jair", "manha", MANHA, observacao="Não faz dobra"),
+    Pessoa("Edna", "manha", MANHA, mulher=True, folga_fim_de_semana=True,
+           observacao="Não vem sábado e domingo (folgas fixas); não faz dobra"),
+    Pessoa("Chef", "manha", MANHA, dobra=DOBRA_1130, observacao="Cobre Andressa"),
+    Pessoa("Moura", "manha", MANHA, dobra=DOBRA_1130, observacao="Cobre Arten"),
+    Pessoa("Vinicius", "noite", NOITE, dobra=DOBRA_1130, observacao="Dobra nos dias que faltam"),
+    Pessoa("Andressa", "noite", NOITE, mulher=True, dobra=DOBRA_1130, observacao="Cobre Chef"),
+    Pessoa("Samuel", "noite", NOITE, dobra=DOBRA_1130, observacao="Cobre Felix"),
+    Pessoa("Miro", "noite", NOITE, domingos_fixos=[24], dobra=DOBRA_1130, segundas_folga=2,
+           observacao="Folga fixa no 4º domingo (24/01) e em duas segundas; cobre Rafael"),
+    Pessoa("Daniela", "noite", NOITE, mulher=True, dobra=DOBRA_1130, observacao="Dobra nos dias que faltam"),
+    Pessoa("Arten", "noite", NOITE, dobra=DOBRA_1130, observacao="Cobre Moura"),
+], [
+    "Manhã sempre com 7 pessoas e noite com 6 (de segunda a sábado); o que faltar é coberto com dobra (11:30 às 23:00, 2h de intervalo).",
+    "Rony, Jair e Edna não fazem dobra. Rafael não dobra terça e quarta.",
+    "Pares que se cobrem (folga de um = dobra do outro): Felix e Samuel, Rafael e Miro, Moura e Arten, Chef e Andressa.",
+    "Daniela e Vinicius dobram nos dias que faltam (folgas de Rony, Jair e Edna).",
+    "Miro, Rafael e Chef não folgam juntos; Rafael e Felix não folgam juntos; no máximo 2 da manhã de folga no mesmo dia.",
+    "Dobras distribuídas de forma parecida, com mais para Rafael, Miro e Chef.",
+])
+
+PIA = Setor("Pia", [
+    Pessoa("Ilma", "manha", MANHA, mulher=True),
+    Pessoa("Claudia", "noite", NOITE, mulher=True),
+    Pessoa("Daniel", "noite", NOITE, dobra=DOBRA_1130, observacao="Cobre as folgas de Ilma e Claudia"),
+], [
+    "Daniel cobre as folgas de Ilma e Claudia: na folga da Ilma faz dobra (11:30 às 23:00, 2h de intervalo); na folga da Claudia fica no turno da noite.",
+    "Nunca duas pessoas da pia de folga no mesmo dia.",
+])
+
+REFEITORIO = Setor("Refeitório", [
+    Pessoa("Joelma", "manha", MANHA, mulher=True,
+           observacao="Não folga no mesmo dia que Rafael da cozinha; evitar folga no sábado"),
+], [
+    "Joelma não folga no mesmo dia que Rafael da cozinha.",
+    "Evitar folga aos sábados.",
+])
+
+SETORES = [BAR, SUSHI, SALAO_S, COZINHA, PIA, REFEITORIO]
+
+REGRAS_GERAIS = [
+    "Escala 5x2: duas folgas por semana (segunda a domingo) para cada funcionário.",
+    "01/01 (sexta): feriado, restaurante fechado. Não conta como folga.",
+    "02/01 (sábado): folga de toda a equipe, contada como a folga da semana de 28/12 a 03/01.",
+    "03/01 é o 1º domingo do mês e entra na conta dos domingos de folga (2º = 10/01, 3º = 17/01, 4º = 24/01, 5º = 31/01).",
+    "Domingos: horário único das 10:30 às 19:54 (1h de intervalo), sem dobra.",
+    "Domingo de folga: homens 1 por mês; mulheres 2 por mês, quinzenalmente (um domingo sim, outro não, 14 dias de distância).",
+    "Nunca mais de 5 dias seguidos de trabalho.",
+    "Evitar duas folgas em dias seguidos.",
+    "Intervalo de 11 horas entre jornadas: quem faz dobra (termina às 23:00) não pode entrar às 08:00 no dia seguinte. "
+    "Por isso a dobra de quem é da manhã cai no sábado (domingo começa às 10:30) ou na véspera da própria folga.",
+]

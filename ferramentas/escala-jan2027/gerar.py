@@ -1,0 +1,39 @@
+"""Gera a escala 5x2 de janeiro/2027 por setor em Excel e Word.
+
+Uso (na raiz do projeto):
+    python3 ferramentas/escala-jan2027/gerar.py
+
+Os arquivos saem em escalas/2027-01/.
+Precisa de Python 3 com ortools, openpyxl e python-docx (pip install ortools openpyxl python-docx).
+"""
+
+import os
+import sys
+
+AQUI = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, AQUI)
+
+from conferencia import conferir  # noqa: E402
+from exportar import gerar_excel, gerar_word  # noqa: E402
+from otimizador import montar_escala  # noqa: E402
+
+PASTA = os.path.join(AQUI, "..", "..", "escalas", "2027-01")
+NOME = "escala-5x2-janeiro-2027"
+
+
+def main():
+    os.makedirs(PASTA, exist_ok=True)
+    print("Montando a escala...")
+    escala, pontos, status = montar_escala()
+    print(f"Resultado do otimizador: {status} (penalidade {pontos:.0f})")
+    ok, exc = conferir(escala)
+    print(f"Pontos de atenção: {len(exc)}")
+    for t in exc:
+        print("  -", t)
+    gerar_excel(os.path.join(PASTA, NOME + ".xlsx"), escala, ok, exc)
+    gerar_word(os.path.join(PASTA, NOME + ".docx"), escala, ok, exc)
+    print("Excel e Word gerados em", os.path.normpath(PASTA))
+
+
+if __name__ == "__main__":
+    main()
