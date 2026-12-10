@@ -12,7 +12,8 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
 from conferencia import contagens
-from modelo import DIAS, DOMINGO, DOMINGOS, NOMES_DIA, REGRAS_GERAIS, SETORES, dia_semana
+from modelo import (ABERTOS, DIAS, DOMINGO, DOMINGOS, NOMES_DIA, REGRAS_GERAIS, SEMANAS, SETORES,
+                    dia_semana)
 
 TITULO = "Escala 5x2 · Janeiro/2027"
 CORES = {
@@ -27,7 +28,7 @@ CORES = {
 }
 LEGENDA = [
     ("data", "Datas (cinza)"),
-    ("F", "F = folga semanal (vermelho)"),
+    ("F", "FOLGA = folga semanal (vermelho)"),
     ("X", "FER = 01/01 feriado, restaurante fechado, não conta como folga (verde)"),
     ("B", "Dobra (laranja): horário dentro da célula, 2h de intervalo"),
     ("DOM", "Domingo (rosa): 10:30 às 19:54, 1h de intervalo"),
@@ -39,7 +40,7 @@ def celula(pessoa, cod, d):
     if cod == "X":
         return "FER", "X"
     if cod == "F":
-        return "F", "F"
+        return "FOLGA", "F"
     if cod == "B":
         return f"{pessoa.dobra[0]}\n{pessoa.dobra[1]}", "B"
     if dia_semana(d) == 6:
@@ -80,6 +81,29 @@ def descricao_setor(setor, escala):
         linhas.append((f"Mulheres com 2 domingos de folga quinzenais: {', '.join(mulheres)}.", "item"))
     if homens:
         linhas.append((f"Homens com 1 domingo de folga no mês: {', '.join(homens)}.", "item"))
+    linhas.append(("Como ler a tabela", None))
+    linhas.append(("Cada linha é um funcionário e cada coluna um dia de janeiro (data e dia da semana no cabeçalho cinza). "
+                   "Dentro da célula está o horário de entrada e de saída do dia. FOLGA em vermelho, FER (feriado) em verde, "
+                   "dobra em laranja com o horário da dobra, domingo em rosa com o horário de domingo. "
+                   "No fim de cada linha: total de folgas no mês (inclui 02/01 e 03/01), total de dobras e domingos de folga.", "item"))
+    linhas.append(("Resumo por funcionário", None))
+    e = escala[setor.nome]
+    for p in setor.pessoas:
+        lin = e[p.nome]
+        folgas = [d for d in DIAS if lin[d] == "F"]
+        dobras = [d for d in DIAS if lin[d] == "B"]
+        dom_trab = [d for d in DOMINGOS if lin[d] != "F"]
+        trab = sum(lin[d] in ("T", "B") for d in DIAS)
+        por_semana = "; ".join(
+            f"{sem[0]:02d}–{sem[-1]:02d}: " + ", ".join(f"{d:02d} ({NOMES_DIA[dia_semana(d)].lower()})"
+                                                       for d in sem if lin[d] == "F")
+            for sem in SEMANAS)
+        txt = (f"{p.nome} ({p.horario[0]}–{p.horario[1]}): {trab} dias de trabalho e {len(folgas)} folgas. "
+               f"Folgas por semana – 28/12–03/01: 02 (sáb) e 03 (dom); {por_semana}. "
+               f"Dobras: {', '.join(f'{d:02d}' for d in dobras) if dobras else 'nenhuma'}"
+               f"{f' ({p.dobra[0]}–{p.dobra[1]})' if dobras else ''}. "
+               f"Domingos trabalhados: {', '.join(f'{d:02d}' for d in dom_trab) if dom_trab else 'nenhum'}.")
+        linhas.append((txt, "item"))
     linhas.append(("Regras gerais", None))
     linhas += [(t, "geral") for t in REGRAS_GERAIS]
     return linhas
@@ -194,7 +218,11 @@ def gerar_excel(caminho, escala, ok, exc):
                 c = ws.cell(r, 2 + i, txt)
                 c.fill, c.border, c.alignment = _fill(cor), BORDA, CENTRO
                 c.font = Font(size=8, bold=cor in ("F", "X", "B"), color="FFFFFF" if cor == "F" else "000000")
-            for j, v in enumerate(totais(lin)):
+            ini, fim = get_column_letter(2), get_column_letter(1 + nd)
+            faixa = f"{ini}{r}:{fim}{r}"
+            formulas = [f'=COUNTIF({faixa},"FOLGA")', f'=COUNTIF({faixa},"*23:00")',
+                        f'=SUMPRODUCT(({ini}${h2}:{fim}${h2}="Dom")*({faixa}="FOLGA"))']
+            for j, v in enumerate(formulas):
                 c = ws.cell(r, 2 + nd + j, v)
                 c.fill, c.border, c.alignment, c.font = _fill("total"), BORDA, CENTRO, Font(bold=True)
             ws.row_dimensions[r].height = 26
@@ -334,9 +362,10 @@ def gerar_word(caminho, escala, ok, exc):
         subtitulo("Regras gerais")
         item("5x2 (duas folgas por semana, segunda a domingo); máximo 5 dias seguidos; evitar folgas seguidas; "
              "11h entre jornadas; 01/01 feriado fechado (não conta como folga); 02/01 folga geral da semana; "
-             "03/01 é o 1º domingo do mês; homens 1 domingo de folga, mulheres 2 quinzenais. Detalhes na primeira página.")
-        p = doc.add_paragraph()
-        p.paragraph_format.space_after = Pt(2)
+             "03/01 folga geral (domingo do mês); homens 1 domingo de folga (03/01), mulheres 2 quinzenais (03 e 17/01). "
+             "Detalhes na primeira página.")
+        doc.add_page_break()
+        titulo(f"{TITULO} · {s.nome} · escala do mês", 13)
         legenda()
         doc.add_paragraph().paragraph_format.space_after = Pt(0)
 
@@ -351,7 +380,7 @@ def gerar_word(caminho, escala, ok, exc):
         _repetir_cabecalho(cab1)
         _repetir_cabecalho(cab2)
         a = cab1.cells[0].merge(cab2.cells[0])
-        _texto(a, "Funcionário", 6.5, True)
+        _texto(a, "Nome", 6.5, True)
         _sombra(a, "data")
         for i, d in enumerate(DIAS):
             c1, c2 = cab1.cells[1 + i], cab2.cells[1 + i]
@@ -366,7 +395,7 @@ def gerar_word(caminho, escala, ok, exc):
         for p in s.pessoas:
             lin = escala[s.nome][p.nome]
             cel = tab.add_row().cells
-            _texto(cel[0], p.nome, 6, True)
+            _texto(cel[0], p.nome, 5.6, True)
             for i, d in enumerate(DIAS):
                 txt, cor = celula(p, lin[d], d)
                 _texto(cel[1 + i], txt, 5.2 if "\n" in txt else 6, cor in ("F", "X", "B"),
@@ -386,6 +415,9 @@ def gerar_word(caminho, escala, ok, exc):
             for j in range(3):
                 _sombra(cel[1 + len(DIAS) + j], "total")
         for linha in tab.rows:
+            el = OxmlElement("w:cantSplit")
+            el.set(qn("w:val"), "true")
+            linha._tr.get_or_add_trPr().append(el)
             for c, w in zip(linha.cells, larguras):
                 c.width = w
     doc.save(caminho)

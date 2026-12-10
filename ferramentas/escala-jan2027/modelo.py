@@ -18,9 +18,12 @@ def dia_semana(d):
 
 FERIADO = 1  # 01/01: restaurante fechado, não conta como folga
 FOLGA_GERAL = 2  # 02/01: conta como a folga da semana de 28/12 a 03/01 (toda a equipe)
-ABERTOS = [d for d in DIAS if d not in (FERIADO, FOLGA_GERAL)]  # 03/01 a 31/01
+DOMINGO_GERAL = 3  # 03/01: conta como o domingo de folga do mês (toda a equipe)
+FOLGAS_FIXAS = (FOLGA_GERAL, DOMINGO_GERAL)
+ABERTOS = [d for d in DIAS if d not in (FERIADO,) + FOLGAS_FIXAS]  # 04/01 a 31/01 (escala montada)
 DOMINGOS = [d for d in DIAS if dia_semana(d) == 6]  # 03, 10, 17, 24, 31
-# 03/01 é o 1º domingo do mês: 2º = 10/01, 3º = 17/01, 4º = 24/01, 5º = 31/01
+# Domingos de folga: homens só 03/01; mulheres 03/01 e 17/01 (quinzenal)
+DOMINGO_MULHERES = 17
 SEMANAS = [list(range(i, i + 7)) for i in (4, 11, 18, 25)]  # segunda a domingo, 2 folgas cada
 SEGUNDAS = [d for d in DIAS if dia_semana(d) == 0]
 
@@ -59,20 +62,20 @@ class Setor:
 
 
 BAR = Setor("Bar", [
-    Pessoa("Rafael", "manha", MANHA, domingos_fixos=[24], dobra=DOBRA_BAR,
-           observacao="Folga fixa no 4º domingo (24/01)"),
-    Pessoa("Vinicius", "noite", NOITE, domingos_fixos=[17], dobra=DOBRA_BAR,
-           observacao="Folga fixa no 3º domingo (17/01)"),
+    Pessoa("Rafael", "manha", MANHA, dobra=DOBRA_BAR,
+           observacao=""),
+    Pessoa("Vinicius", "noite", NOITE, dobra=DOBRA_BAR,
+           observacao=""),
 ], [
     "Quando um folga, o outro faz dobra das 11:00 às 23:00 (2h de intervalo).",
     "Os dois nunca folgam no mesmo dia.",
 ])
 
 SUSHI = Setor("Sushi", [
-    Pessoa("Diogo", "manha", MANHA, domingos_fixos=[17], dobra=DOBRA_1130,
-           observacao="Folga fixa no 3º domingo (17/01)"),
-    Pessoa("Allan", "noite", NOITE, domingos_fixos=[24], dobra=DOBRA_1130,
-           observacao="Folga fixa no 4º domingo (24/01)"),
+    Pessoa("Diogo", "manha", MANHA, dobra=DOBRA_1130,
+           observacao=""),
+    Pessoa("Allan", "noite", NOITE, dobra=DOBRA_1130,
+           observacao=""),
 ], [
     "Quando um folga, o outro faz dobra das 11:30 às 23:00 (2h de intervalo).",
     "Os dois nunca folgam no mesmo dia.",
@@ -95,8 +98,8 @@ SALAO_S = Setor("Salão", [
 ])
 
 COZINHA = Setor("Cozinha", [
-    Pessoa("Rafael", "manha", MANHA, domingos_fixos=[17], dobra=DOBRA_1130, sem_dobra_dias={1, 2},
-           observacao="Folga fixa no 3º domingo (17/01); sem dobra terça e quarta; cobre Miro"),
+    Pessoa("Rafael", "manha", MANHA, dobra=DOBRA_1130, sem_dobra_dias={1, 2},
+           observacao="Sem dobra terça e quarta; cobre Miro"),
     Pessoa("Felix", "manha", MANHA, dobra=DOBRA_1130, observacao="Cobre Samuel"),
     Pessoa("Rony", "manha", MANHA, observacao="Não faz dobra"),
     Pessoa("Jair", "manha", MANHA, observacao="Não faz dobra"),
@@ -107,8 +110,8 @@ COZINHA = Setor("Cozinha", [
     Pessoa("Vinicius", "noite", NOITE, dobra=DOBRA_1130, observacao="Dobra nos dias que faltam"),
     Pessoa("Andressa", "noite", NOITE, mulher=True, dobra=DOBRA_1130, observacao="Cobre Chef"),
     Pessoa("Samuel", "noite", NOITE, dobra=DOBRA_1130, observacao="Cobre Felix"),
-    Pessoa("Miro", "noite", NOITE, domingos_fixos=[24], dobra=DOBRA_1130, segundas_folga=2,
-           observacao="Folga fixa no 4º domingo (24/01) e em duas segundas; cobre Rafael"),
+    Pessoa("Miro", "noite", NOITE, dobra=DOBRA_1130, segundas_folga=2,
+           observacao="Folga fixa em duas segundas-feiras; cobre Rafael"),
     Pessoa("Daniela", "noite", NOITE, mulher=True, dobra=DOBRA_1130, observacao="Dobra nos dias que faltam"),
     Pessoa("Arten", "noite", NOITE, dobra=DOBRA_1130, observacao="Cobre Moura"),
 ], [
@@ -143,11 +146,13 @@ REGRAS_GERAIS = [
     "Escala 5x2: duas folgas por semana (segunda a domingo) para cada funcionário.",
     "01/01 (sexta): feriado, restaurante fechado. Não conta como folga.",
     "02/01 (sábado): folga de toda a equipe, contada como a folga da semana de 28/12 a 03/01.",
-    "03/01 é o 1º domingo do mês e entra na conta dos domingos de folga (2º = 10/01, 3º = 17/01, 4º = 24/01, 5º = 31/01).",
+    "03/01 (domingo): folga de toda a equipe, contada como o domingo de folga do mês.",
     "Domingos: horário único das 10:30 às 19:54 (1h de intervalo), sem dobra.",
-    "Domingo de folga: homens 1 por mês; mulheres 2 por mês, quinzenalmente (um domingo sim, outro não, 14 dias de distância).",
+    "Domingo de folga: homens 1 por mês (03/01); mulheres 2 por mês, quinzenalmente (03/01 e 17/01). "
+    "Os outros domingos (10, 24 e 31; e 17 para os homens) são de trabalho.",
+    "Semanas do mês (segunda a domingo): 04 a 10, 11 a 17, 18 a 24 e 25 a 31, cada uma com 2 folgas por pessoa.",
     "Nunca mais de 5 dias seguidos de trabalho.",
-    "Evitar duas folgas em dias seguidos.",
+    "Evitar duas folgas em dias seguidos (02 e 03/01 são seguidas para todos por causa das regras acima; Edna folga sábado e domingo).",
     "Intervalo de 11 horas entre jornadas: quem faz dobra (termina às 23:00) não pode entrar às 08:00 no dia seguinte. "
     "Por isso a dobra de quem é da manhã cai no sábado (domingo começa às 10:30) ou na véspera da própria folga.",
 ]

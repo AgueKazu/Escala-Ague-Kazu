@@ -54,7 +54,7 @@ def conferir(escala):
                     if lin[d] == "B" and dia_semana(d + 1) != 6 and lin[d + 1] != "F":
                         exc.append(f"{nome}: menos de 11h entre a dobra de {dd(d)} e o dia seguinte")
             if not p.folga_fim_de_semana:
-                for d in [2] + ABERTOS[:-1]:
+                for d in [3] + ABERTOS[:-1]:
                     if lin[d] == "F" and lin[d + 1] == "F":
                         exc.append(f"{nome}: folgas seguidas em {dd(d)} e {dd(d + 1)} (evitar)")
     # salão
@@ -91,8 +91,9 @@ def conferir(escala):
                                                      "Samuel", "Daniela", "Arten"))
     for n in ("Rafael", "Miro", "Chef"):
         if dob[n] <= normais:
-            exc.append(f"Cozinha: {n} com {dob[n]} dobras, igual ao maior dos demais ({normais}); "
-                       "não coube mais por causa das 11h entre jornadas e dos pares de cobertura")
+            exc.append(f"Cozinha: {n} com {dob[n]} dobras, sem passar o maior dos demais ({normais}); "
+                       "não coube mais por causa das 11h entre jornadas, de Rafael não dobrar terça e quarta "
+                       "e dos pares de cobertura")
     # refeitório
     j, r = escala["Refeitório"]["Joelma"], escala["Cozinha"]["Rafael"]
     for d in ABERTOS:
@@ -102,11 +103,11 @@ def conferir(escala):
             exc.append(f"Refeitório: Joelma de folga no sábado {dd(d)} (evitar)")
 
     ok = [
-        "Todos com 2 folgas em cada semana (segunda a domingo) e 02/01 contado como folga.",
+        "Todos com 2 folgas em cada semana (segunda a domingo); 02/01 contado como folga da semana e 03/01 como domingo do mês.",
         "Ninguém trabalha mais de 5 dias seguidos.",
-        "Domingos de folga: homens 1, mulheres 2 em domingos alternados; domingos fixos respeitados.",
+        "Domingos de folga: homens 1 (03/01), mulheres 2 quinzenais (03/01 e 17/01); Edna folga todo fim de semana.",
         "11 horas entre jornadas em todas as dobras.",
-        "Bar, Sushi e Pia sempre cobertos; pessoas do mesmo setor que não podem folgar juntas nunca folgam juntas.",
+        "Bar, Sushi e Pia sempre cobertos de segunda a sábado (no domingo 17/01 Daniel fica sozinho na pia porque Ilma e Claudia folgam); pessoas do mesmo setor que não podem folgar juntas nunca folgam juntas.",
         f"Domingos: {', '.join(dd(x) for x in DOMINGOS)} com horário das 10:30 às 19:54.",
     ]
     if not any(t.startswith("Salão:") for t in exc):

@@ -7,9 +7,8 @@ que conseguir e a conferência lista o que sobrar.
 
 from ortools.sat.python import cp_model
 
-from modelo import (ABERTOS, DOMINGOS, FOLGA_GERAL, SEGUNDAS, SEMANAS, SETORES, dia_semana)
-
-DOMINGOS_QUINZENA = [(3, 17), (10, 24), (17, 31)]
+from modelo import (ABERTOS, DOMINGO_MULHERES, DOMINGOS, FOLGAS_FIXAS, SEGUNDAS, SEMANAS, SETORES,
+                    dia_semana)
 
 
 def montar_escala(tempo=120):
@@ -35,7 +34,7 @@ def montar_escala(tempo=120):
             # 5x2: duas folgas por semana
             for sem in SEMANAS:
                 m.Add(sum(F(d) for d in sem) == 2)
-            # no máximo 5 dias seguidos (02/01 é folga, a contagem começa em 03/01)
+            # no máximo 5 dias seguidos (02 e 03/01 são folga, a contagem começa em 04/01)
             for i in range(len(ABERTOS) - 5):
                 m.Add(sum(F(d) for d in ABERTOS[i:i + 6]) >= 1)
 
@@ -44,22 +43,18 @@ def montar_escala(tempo=120):
                 for d in ABERTOS:
                     if dia_semana(d) in (5, 6):
                         m.Add(F(d) == 1)
-            elif p.mulher:
-                escolhas = [m.NewBoolVar("") for _ in DOMINGOS_QUINZENA]
-                m.AddExactlyOne(escolhas)
-                for dom in DOMINGOS:
-                    m.Add(F(dom) == sum(e for e, par in zip(escolhas, DOMINGOS_QUINZENA) if dom in par))
             else:
-                m.Add(sum(F(dom) for dom in DOMINGOS) == 1)
-            for dom in p.domingos_fixos:
-                m.Add(F(dom) == 1)
+                # 03/01 já é folga de todos; mulheres folgam também em 17/01 (quinzenal)
+                for dom in DOMINGOS:
+                    if dom in ABERTOS:
+                        m.Add(F(dom) == (1 if p.mulher and dom == DOMINGO_MULHERES else 0))
 
             if p.segundas_folga:
                 m.Add(sum(F(d) for d in SEGUNDAS if d in ABERTOS) == p.segundas_folga)
 
-            # evitar folgas seguidas (02/01 + 03/01 também conta)
+            # evitar folgas seguidas (03/01 + 04/01 também conta)
             if not p.folga_fim_de_semana:
-                P(6, F(3))
+                P(60, F(4))  # seria a 3ª folga seguida (02, 03 e 04)
                 for d in ABERTOS[:-1]:
                     v = m.NewBoolVar("")
                     m.Add(v >= F(d) + F(d + 1) - 1)
@@ -88,7 +83,7 @@ def montar_escala(tempo=120):
             m.Add(Bx(setor, noite, d) == Fx(setor, manha, d))
 
     # ---------------- Pia ----------------
-    for d in ABERTOS:
+    for d in semana_util:  # no domingo 17/01 Ilma e Claudia folgam juntas (regra das mulheres)
         m.Add(sum(Fx("Pia", n, d) for n in ("Ilma", "Claudia", "Daniel")) <= 1)
     for d in semana_util:
         m.Add(Bx("Pia", "Daniel", d) == Fx("Pia", "Ilma", d))
@@ -103,7 +98,7 @@ def montar_escala(tempo=120):
         m.Add(trabalhando + falta >= 5)
         if dia_semana(d) <= 3:  # segunda a quinta: pode ficar com 4
             m.Add(falta <= 1)
-            P(40, falta)
+            P(100, falta)
         else:
             P(2000, falta)
 
@@ -178,7 +173,7 @@ def montar_escala(tempo=120):
     for s in SETORES:
         escala[s.nome] = {}
         for p in s.pessoas:
-            linha = {1: "X", FOLGA_GERAL: "F"}
+            linha = {1: "X", **{d: "F" for d in FOLGAS_FIXAS}}
             for d in ABERTOS:
                 k = (s.nome, p.nome, d)
                 if solver.Value(f[k]):
