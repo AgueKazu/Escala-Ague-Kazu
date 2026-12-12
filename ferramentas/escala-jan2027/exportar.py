@@ -63,6 +63,17 @@ def excecoes_do_setor(setor, exc):
     return [t for t in exc if f"({setor.nome})" in t or t.startswith(setor.nome + ":")]
 
 
+def ok_do_setor(setor, ok):
+    """Regras cumpridas que valem para este setor (tira as que falam só de outro setor)."""
+    especificas = {"Salão": "Salão", "Cozinha": "Cozinha", "Joelma": "Refeitório", "Bar, Sushi e Pia": "Bar Sushi Pia"}
+    saida = []
+    for t in ok:
+        dono = next((v for k, v in especificas.items() if t.startswith(k)), None)
+        if dono is None or setor.nome in dono.split():
+            saida.append(t)
+    return saida
+
+
 def descricao_setor(setor, escala, exc=()):
     """Linhas da descrição detalhada que vai acima da tabela: (texto, tipo)."""
     e = escala[setor.nome]
@@ -187,6 +198,11 @@ def descricao_setor(setor, escala, exc=()):
     return linhas
 
 
+def _alvo(setores):
+    """Nome que vai no título: o setor, quando o arquivo é de um setor só."""
+    return setores[0].nome if len(setores) == 1 else "todos os setores"
+
+
 # ============================== EXCEL ==============================
 
 def _fill(cor):
@@ -198,13 +214,17 @@ BORDA = Border(left=fino, right=fino, top=fino, bottom=fino)
 CENTRO = Alignment(horizontal="center", vertical="center", wrap_text=True)
 
 
-def gerar_excel(caminho, escala, ok, exc):
+def gerar_excel(caminho, escala, ok, exc, setores=None):
+    setores = setores or SETORES
+    alvo = _alvo(setores)
+    if len(setores) == 1:
+        ok, exc = ok_do_setor(setores[0], ok), excecoes_do_setor(setores[0], exc)
     wb = Workbook()
     ws = wb.active
     ws.title = "Resumo"
     ws.column_dimensions["A"].width = 130
     r = 1
-    ws.cell(r, 1, f"{TITULO} · todos os setores").font = Font(bold=True, size=16, color=CORES["titulo"])
+    ws.cell(r, 1, f"{TITULO} · {alvo}").font = Font(bold=True, size=16, color=CORES["titulo"])
     r += 2
     ws.cell(r, 1, "Legenda de cores").font = Font(bold=True, size=12)
     for cor, txt in LEGENDA:
@@ -230,7 +250,7 @@ def gerar_excel(caminho, escala, ok, exc):
     ws.cell(r, 1, "Cada setor tem sua aba, com a descrição detalhada acima da escala e os totais no fim de cada linha.").font = Font(italic=True)
 
     cont = contagens(escala)
-    for s in SETORES:
+    for s in setores:
         ws = wb.create_sheet(s.nome)
         nd = len(DIAS)
         ultima = 1 + nd + 3
@@ -371,7 +391,11 @@ def _repetir_cabecalho(linha):
     trPr.append(el)
 
 
-def gerar_word(caminho, escala, ok, exc):
+def gerar_word(caminho, escala, ok, exc, setores=None):
+    setores = setores or SETORES
+    alvo = _alvo(setores)
+    if len(setores) == 1:
+        ok, exc = ok_do_setor(setores[0], ok), excecoes_do_setor(setores[0], exc)
     doc = Document()
     sec = doc.sections[0]
     sec.orientation = WD_ORIENT.LANDSCAPE
@@ -414,7 +438,7 @@ def gerar_word(caminho, escala, ok, exc):
             _texto(t.rows[0].cells[i], txt, tam=7)
 
     # página de resumo
-    titulo(f"{TITULO} · todos os setores", 18)
+    titulo(f"{TITULO} · {alvo}", 18)
     subtitulo("Legenda de cores")
     legenda()
     subtitulo("Regras gerais aplicadas")
@@ -429,7 +453,7 @@ def gerar_word(caminho, escala, ok, exc):
 
     cont = contagens(escala)
     larg_nome, larg_tot, larg_dia = Cm(2.05), Cm(0.85), Cm(0.735)
-    for s in SETORES:
+    for s in setores:
         doc.add_page_break()
         titulo(f"{TITULO} · {s.nome}")
         for txt, tipo in descricao_setor(s, escala, exc):

@@ -1,7 +1,7 @@
 # Gerador da escala 5×2 de janeiro/2027
 
 Monta a escala por setor (Bar, Sushi, Salão, Cozinha, Pia e Refeitório) e gera Excel e Word em
-`escalas/2027-01/`. Não faz parte do site: roda só no computador.
+`escalas/2027-01/` (todos os setores juntos) e em `escalas/2027-01/por-setor/` (um Excel e um Word por setor). Não faz parte do site: roda só no computador.
 
 ```bash
 pip install ortools openpyxl python-docx
