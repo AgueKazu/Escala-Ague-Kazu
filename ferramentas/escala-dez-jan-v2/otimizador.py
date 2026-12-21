@@ -8,10 +8,10 @@ from itertools import combinations
 
 from ortools.sat.python import cp_model
 
-from modelo import ABERTOS, ANTES, DEZ, FERIADO, GERAIS, JAN, SEMANA_VIRADA, SEMANAS, SETORES, TODOS, UM, MANHA, d, dom
+from modelo import ABERTOS, ANTES, DEZ, FERIADOS, GERAIS, JAN, RECALCULAR, SEMANA_VIRADA, SEMANAS, SETORES, TODOS, UM, MANHA, d, dom
 
 
-def resolver(setor, escala, tempo):
+def resolver(setor, escala, tempo, anterior):
     m = cp_model.CpModel()
     f, b, pen = {}, {}, []
     nomes = [p.nome for p in setor.pessoas]
@@ -35,7 +35,13 @@ def resolver(setor, escala, tempo):
                 m.Add(b[n, x] == 0)
         for x in GERAIS + list(p.folgas_fixas):
             m.Add(f[n, x] == 1)
-        m.Add(f[n, FERIADO] == 0)
+        for x in FERIADOS:
+            m.Add(f[n, x] == 0)
+        if anterior and RECALCULAR:
+            for x in TODOS:
+                if x not in RECALCULAR:
+                    m.Add(f[n, x] == (anterior[setor.nome][n][x] == "F"))
+                    m.Add(b[n, x] == (anterior[setor.nome][n][x] == "B"))
 
         for sem in SEMANAS:
             tot = sum(f[n, x] for x in sem)
@@ -46,7 +52,7 @@ def resolver(setor, escala, tempo):
                 m.Add(tot == (3 if p.fds_livre and ANTES in sem else 2))
         for i in range(len(TODOS) - 5):  # nunca 6 dias seguidos de trabalho
             jan = TODOS[i:i + 6]
-            if FERIADO not in jan:
+            if not any(x in FERIADOS for x in jan):
                 m.Add(sum(f[n, x] for x in jan) >= 1)
 
         # domingos de folga
@@ -71,13 +77,14 @@ def resolver(setor, escala, tempo):
                 if x not in (d(2, 1),):
                     P(60, nova(f[n, x] + f[n, x + UM] - 1))
             P(60, f[n, d(31, 12)])
+            P(20, f[n, d(24, 12)] + f[n, d(26, 12)])
             for x in TODOS[:-2]:  # preferir folgas espalhadas na semana
                 P(2, nova(f[n, x] + f[n, x + 2 * UM] - 1))
 
         # 11h entre jornadas: dobra até 23:00 e entrada às 08:00 não pode
         if p.horario == MANHA:
             for x in TODOS[:-1]:
-                if not dom(x + UM) and x + UM != FERIADO:
+                if not dom(x + UM) and x + UM not in FERIADOS:
                     m.Add(b[n, x] <= f[n, x + UM])
         else:
             for x in TODOS[:-1]:
@@ -174,12 +181,12 @@ def resolver(setor, escala, tempo):
     if st not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
         raise SystemExit(f"{setor.nome}: as regras obrigatórias não cabem juntas.")
     print(f"{setor.nome}: {s.StatusName(st)} · penalidade {s.ObjectiveValue():.0f} · limite {s.BestObjectiveBound():.0f}")
-    return {n: {x: "X" if x == FERIADO else "F" if s.Value(f[n, x]) else "B" if s.Value(b[n, x]) else "T"
+    return {n: {x: "X" if x in FERIADOS else "F" if s.Value(f[n, x]) else "B" if s.Value(b[n, x]) else "T"
                 for x in TODOS} for n in nomes}
 
 
-def montar_escala(tempo_cozinha=420):
+def montar_escala(anterior=None, tempo_cozinha=420):
     escala = {}
     for s in SETORES:
-        escala[s.nome] = resolver(s, escala, tempo_cozinha if s.nome == "Cozinha" else 60)
+        escala[s.nome] = resolver(s, escala, tempo_cozinha if s.nome == "Cozinha" else 60, anterior)
     return escala

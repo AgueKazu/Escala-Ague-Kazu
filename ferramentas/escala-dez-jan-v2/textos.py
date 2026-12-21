@@ -18,8 +18,8 @@ GERAIS_TXT = [
 DATAS_TXT = [
     "30/11 (segunda): contada como uma das folgas da primeira semana, igual à escala publicada em novembro. "
     "Por isso, de 01 a 06/12 cada pessoa tem mais uma folga (Edna, o fim de semana).",
-    "25/12 e 31/12: dias normais de trabalho, porque o pedido só cita 01/01 como dia fechado.",
-    "01/01 (sexta): restaurante fechado, não conta como folga.",
+    "25/12 (sexta) e 01/01 (sexta): restaurante fechado, não conta como folga.",
+    "31/12 (quinta): dia normal de trabalho.",
     "02/01 (sábado): folga de toda a equipe, conta como folga da semana.",
     "03/01 (domingo): folga de toda a equipe, conta como o domingo de folga do mês. O segundo domingo das mulheres é 17/01.",
 ]

@@ -18,11 +18,13 @@ ANTES = d(30, 11)  # segunda-feira: folga geral na escala publicada em novembro;
 DEZ = [d(x, 12) for x in range(1, 32)]
 JAN = [d(x, 1) for x in range(1, 32)]
 TODOS = [ANTES] + DEZ + JAN
-FERIADO = d(1, 1)  # restaurante fechado, não conta como folga
+FERIADOS = [d(25, 12), d(1, 1)]  # restaurante fechado, não conta como folga
 GERAIS = [ANTES, d(2, 1), d(3, 1)]  # folga de toda a equipe
 SEMANAS = [TODOS[i:i + 7] for i in range(0, len(TODOS), 7)]  # segunda a domingo
 SEMANA_VIRADA = SEMANAS[4]  # 28/12 a 03/01
-ABERTOS = [x for x in TODOS if x != FERIADO and x not in GERAIS]
+# Único trecho que o --recalcular muda; o resto fica como está em escala.json ([] = recalcula tudo)
+RECALCULAR = [x for x in DEZ if x.day >= 22]
+ABERTOS = [x for x in TODOS if x not in FERIADOS and x not in GERAIS]
 
 
 def dom(x):

@@ -5,7 +5,7 @@ Devolve {setor: [pontos de atenção]}. Erro em regra obrigatória interrompe a 
 
 from datetime import datetime, timedelta
 
-from modelo import ABERTOS, ANTES, DEZ, DOMINGO, FERIADO, GERAIS, JAN, NOMES_DIA, SEMANA_VIRADA, SEMANAS, SETORES, TODOS, MANHA, d, dom
+from modelo import ABERTOS, ANTES, DEZ, DOMINGO, FERIADOS, GERAIS, JAN, NOMES_DIA, SEMANA_VIRADA, SEMANAS, SETORES, TODOS, MANHA, d, dom
 
 
 def dt_(x):
@@ -39,7 +39,7 @@ def conferir(escala):
         for p in s.pessoas:
             lin = escala[s.nome][p.nome]
             quem = f"{s.nome}/{p.nome}"
-            assert lin[FERIADO] == "X" and all(lin[x] == "F" for x in GERAIS), quem
+            assert all(lin[x] == "X" for x in FERIADOS) and all(lin[x] == "F" for x in GERAIS), quem
             for sem in SEMANAS:
                 q = sum(lin[x] == "F" for x in sem)
                 if sem is SEMANA_VIRADA:
@@ -54,7 +54,7 @@ def conferir(escala):
             for mes, q in ((DEZ, 2 if p.mulher else 1), (JAN, 2 if p.mulher else 1)):
                 ds = [x for x in mes if dom(x) and lin[x] == "F"]
                 if p.fds_livre:
-                    assert all(lin[x] == "F" for x in mes if x.weekday() >= 5 and x != FERIADO)
+                    assert all(lin[x] == "F" for x in mes if x.weekday() >= 5 and x not in FERIADOS)
                 else:
                     assert len(ds) == q, (quem, ds)
                     assert q == 1 or (ds[1] - ds[0]).days == 14, quem

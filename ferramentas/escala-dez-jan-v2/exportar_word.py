@@ -10,7 +10,7 @@ from docx.shared import Cm, Pt, RGBColor
 
 from conferencia import cobertura_cozinha
 from exportar_excel import CORES, MESES, texto_cor
-from modelo import FERIADO, GERAIS, NOMES_DIA, dom
+from modelo import FERIADOS, GERAIS, NOMES_DIA, dom
 from textos import CAB_PESSOAS, CONTAGEM_TXT, LEGENDA, blocos, rotulos_contagem, tabela_pessoas
 
 
@@ -67,7 +67,7 @@ def legenda(doc):
 
 
 def contagem(s, e, x, k):
-    if x in GERAIS or x == FERIADO:
+    if x in GERAIS or x in FERIADOS:
         return "–"
     if s.nome == "Cozinha" and not dom(x):
         return cobertura_cozinha(e, x)[k]

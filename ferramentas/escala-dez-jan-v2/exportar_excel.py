@@ -7,7 +7,7 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter as L
 
 from conferencia import horario
-from modelo import DEZ, GERAIS, FERIADO, JAN, MANHA, NOMES_DIA, SETORES, dom
+from modelo import DEZ, GERAIS, FERIADOS, JAN, MANHA, NOMES_DIA, SETORES, dom
 from textos import CAB_PESSOAS, CONTAGEM_TXT, DATAS_TXT, GERAIS_TXT, LEGENDA, blocos, rotulos_contagem, tabela_pessoas
 
 CORES = {"data": "D9D9D9", "F": "E53935", "X": "66BB6A", "B": "FFA726", "DOM": "F8BBD9",
@@ -121,7 +121,7 @@ def aba_setor(wb, s, e, atencao):
             for i, x in enumerate(mes):
                 c = L(2 + i)
                 tudo = f"{c}{ini}:{c}{fim}"
-                if x in GERAIS or x == FERIADO:
+                if x in GERAIS or x in FERIADOS:
                     v = "–"
                 elif s.nome == "Cozinha" and not dom(x):
                     m = [lin[p.nome] for p in s.pessoas if p.horario == MANHA]
