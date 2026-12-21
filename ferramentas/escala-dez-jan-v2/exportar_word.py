@@ -11,7 +11,7 @@ from docx.shared import Cm, Pt, RGBColor
 from conferencia import cobertura_cozinha
 from exportar_excel import CORES, MESES, texto_cor
 from modelo import FERIADOS, GERAIS, NOMES_DIA, dom
-from textos import CAB_PESSOAS, CONTAGEM_TXT, LEGENDA, blocos, rotulos_contagem, tabela_pessoas
+from textos import CONTAGEM_TXT, LEGENDA, blocos, cab_pessoas, rotulos_contagem, tabela_pessoas, titulo
 
 
 def _el(pai, tag, **at):
@@ -74,24 +74,24 @@ def contagem(s, e, x, k):
     return sum(e[n][x] != "F" for n in e if not (s.nome == "Salão" and n == "Juliana" and not dom(x)))
 
 
-def secao(doc, s, e, atencao, primeira):
-    h = doc.add_heading(f"{s.nome} · Escala 5x2 · Dezembro/2026 e Janeiro/2027", 1)
+def secao(doc, s, e, atencao, primeira, meses):
+    h = doc.add_heading(f"{s.nome} · Escala 5x2 · {titulo(meses)}", 1)
     h.paragraph_format.page_break_before = not primeira
     legenda(doc)
-    for tit, linhas in blocos(s, atencao):
+    for tit, linhas in blocos(s, atencao, meses):
         doc.add_heading(tit, 2)
         for t in linhas:
             doc.add_paragraph(t, style="List Bullet")
     doc.add_heading("Folgas e dobras de cada pessoa", 2)
-    dados = [CAB_PESSOAS] + tabela_pessoas(s, e)
-    t = tabela(doc, len(dados), [2.4, 2.7, 3.9, 4.3, 4.6, 4.8, 5.0], 60)
+    dados = [cab_pessoas(meses)] + tabela_pessoas(s, e, meses)
+    t = tabela(doc, len(dados), [2.4, 2.7, 3.9, 4.3, 4.6, 4.8, 5.0] if len(meses) == 2 else [2.8, 3.0, 7.0, 7.4, 7.5], 60)
     repetir(t.rows[0])
     for i, (lin, vals) in enumerate(zip(t.rows, dados)):
         for j, (c, v) in enumerate(zip(lin.cells, vals)):
             por(c, v, 9, i == 0 or j == 0, None, "data" if i == 0 else None, i > 0)
             c.paragraphs[0].paragraph_format.keep_with_next = i < len(dados) - 1  # tabela inteira na mesma página
 
-    for k_mes, (nome_mes, mes) in enumerate(MESES):
+    for k_mes, (nome_mes, mes) in enumerate(meses):
         h = doc.add_heading(f"{s.nome} · {nome_mes}", 2)
         h.paragraph_format.page_break_before = k_mes == 0 or len(s.pessoas) > 6
         rot = rotulos_contagem(s)
@@ -126,7 +126,7 @@ def secao(doc, s, e, atencao, primeira):
             doc.add_paragraph(CONTAGEM_TXT[s.nome]).paragraph_format.space_before = Pt(4)
 
 
-def gerar_word(caminho, escala, atencao, setores):
+def gerar_word(caminho, escala, atencao, setores, meses=MESES):
     doc = Document()
     sec = doc.sections[0]
     sec.orientation = WD_ORIENT.LANDSCAPE
@@ -145,8 +145,8 @@ def gerar_word(caminho, escala, atencao, setores):
         st.paragraph_format.space_before, st.paragraph_format.space_after = Pt(antes), Pt(depois)
         if nome.startswith("Heading"):
             st.font.color.rgb = RGBColor.from_string(CORES["titulo"])
-    doc.core_properties.title = "Escala 5x2 · Dezembro/2026 e Janeiro/2027"
+    doc.core_properties.title = f"Escala 5x2 · {titulo(meses)}"
     doc.core_properties.author = "Ague Kazu"
     for i, s in enumerate(setores):
-        secao(doc, s, escala[s.nome], atencao[s.nome], i == 0)
+        secao(doc, s, escala[s.nome], atencao[s.nome], i == 0, meses)
     doc.save(caminho)

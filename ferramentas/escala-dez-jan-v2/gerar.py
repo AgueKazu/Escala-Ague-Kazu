@@ -13,7 +13,7 @@ AQUI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, AQUI)
 
 from conferencia import conferir  # noqa: E402
-from exportar_excel import gerar_excel  # noqa: E402
+from exportar_excel import MESES, gerar_excel  # noqa: E402
 from exportar_word import gerar_word  # noqa: E402
 from modelo import SETORES, TODOS  # noqa: E402
 
@@ -35,13 +35,18 @@ def main():
             json.dump({s: {n: "".join(v[x] for x in TODOS) for n, v in e.items()} for s, e in escala.items()},
                       arq, ensure_ascii=False, indent=1)
     escala = ler()
-    atencao = conferir(escala)
-    os.makedirs(os.path.join(PASTA, "por-setor"), exist_ok=True)
-    for base, setores in [(NOME, SETORES)] + [(f"por-setor/{NOME}-{_arquivo(s.nome)}", [s]) for s in SETORES]:
-        base = os.path.join(PASTA, base)
-        gerar_excel(base + ".xlsx", escala, atencao, setores)
-        gerar_word(base + ".docx", escala, atencao, setores)
-    print("Arquivos em", os.path.normpath(PASTA))
+    gerar_arquivos(escala, NOME, MESES, PASTA)
+    gerar_arquivos(escala, "escala-5x2-janeiro-2027", MESES[1:], os.path.join(PASTA, "so-janeiro"))
+
+
+def gerar_arquivos(escala, nome, meses, pasta):
+    atencao = conferir(escala, [m[0].month for _, m in meses])
+    os.makedirs(os.path.join(pasta, "por-setor"), exist_ok=True)
+    for base, setores in [(nome, SETORES)] + [(f"por-setor/{nome}-{_arquivo(s.nome)}", [s]) for s in SETORES]:
+        base = os.path.join(pasta, base)
+        gerar_excel(base + ".xlsx", escala, atencao, setores, meses)
+        gerar_word(base + ".docx", escala, atencao, setores, meses)
+    print("Arquivos em", os.path.normpath(pasta))
 
 
 def _arquivo(nome):

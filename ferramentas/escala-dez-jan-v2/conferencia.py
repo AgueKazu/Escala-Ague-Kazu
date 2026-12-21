@@ -30,7 +30,9 @@ def cobertura_cozinha(e, x):
             sum(e[a][x] != "F" for a in n) + sum(e[a][x] == "B" for a in m))
 
 
-def conferir(escala):
+def conferir(escala, meses=(12, 1)):
+    """Confere o período todo; os pontos de atenção saem só dos meses pedidos."""
+    ve = lambda x: x.month in meses  # noqa: E731
     at = {s.nome: [] for s in SETORES}
     E = lambda s, n, x: escala[s][n][x]  # noqa: E731
 
@@ -44,7 +46,7 @@ def conferir(escala):
                 q = sum(lin[x] == "F" for x in sem)
                 if sem is SEMANA_VIRADA:
                     assert q in (2, 3), quem
-                    extras += [f"{p.nome} {dt_(x)}" for x in sem if lin[x] == "F" and x not in GERAIS]
+                    extras += [f"{p.nome} {dt_(x)}" for x in sem if lin[x] == "F" and x not in GERAIS and ve(x)]
                 else:
                     assert q == (3 if p.fds_livre and ANTES in sem else 2), (quem, sem[0])
             seq = 0
@@ -64,7 +66,7 @@ def conferir(escala):
                     fim = datetime.fromisoformat(f"{x} {a[1]}")
                     ini = datetime.fromisoformat(f"{y} {c[0]}")
                     assert ini - fim >= timedelta(hours=11), (quem, x)
-                if lin[x] == "F" and lin[y] == "F" and x != d(2, 1) and not p.fds_livre:
+                if lin[x] == "F" and lin[y] == "F" and x != d(2, 1) and not p.fds_livre and ve(y):
                     seguidas.append(f"{p.nome} em {x:%d} e {y:%d/%m}")
                 if lin[x] == "B":
                     assert p.dobra and not dom(x) and x.weekday() not in p.sem_dobra, quem
@@ -87,7 +89,7 @@ def conferir(escala):
     for x in uteis:
         assert sum(E("Pia", n, x) == "F" for n in escala["Pia"]) <= 1
         assert (E("Pia", "Ilma", x) == "F") == (E("Pia", "Daniel", x) == "B")
-    so = [x for x in ABERTOS if dom(x) and sum(E("Pia", n, x) == "F" for n in escala["Pia"]) == 2]
+    so = [x for x in ABERTOS if ve(x) and dom(x) and sum(E("Pia", n, x) == "F" for n in escala["Pia"]) == 2]
     if so:
         partes = [f"{dt_(x)}, fica só {next(n for n in escala['Pia'] if E('Pia', n, x) != 'F')}" for x in so]
         at["Pia"].append("Domingo com uma pessoa só na pia: " + "; ".join(partes)
@@ -99,7 +101,7 @@ def conferir(escala):
     for x in ABERTOS:
         assert not (e["Elaine"][x] == e["Marcos"][x] == "F") and not (e["Guilherme"][x] == e["Adriano"][x] == "F")
         q = sum(e[n][x] != "F" for n in e if dom(x) or n != "Juliana")
-        if q < 5:
+        if q < 5 and ve(x):
             curtos.setdefault(q, []).append(x)
     for q, ds in sorted(curtos.items()):
         ruins = [x for x in ds if x.weekday() > 3]
@@ -108,7 +110,7 @@ def conferir(escala):
             f"Dias com {q} pessoas no turno das 11:30: {lista(ds)}. "
             + (f"FORA de segunda a quinta: {lista(ruins)}. " if ruins else "Todos de segunda a quinta, como pedido. ")
             + (f"Juliana também folga em {lista(jul)}." if jul else "Em todos eles Juliana está na manhã."))
-    mk = [x for x in ABERTOS if e["Marcos"][x] == "F" and x.weekday() <= 1]
+    mk = [x for x in ABERTOS if ve(x) and e["Marcos"][x] == "F" and x.weekday() <= 1]
     if mk:
         at["Salão"].append(f"Marcos folga em segunda ou terça: {lista(mk)} (evitar).")
 
@@ -121,6 +123,8 @@ def conferir(escala):
         for a, c in (("Miro", "Rafael"), ("Miro", "Chef"), ("Rafael", "Chef"), ("Rafael", "Felix")):
             assert not (e[a][x] == e[c][x] == "F"), (a, c, x)
         assert len(fora) <= 2 or (x.weekday() >= 5 and "Edna" in fora and len(fora) == 3), x
+        if not ve(x):
+            continue
         if len(fora) == 3:
             tres.append(f"{dt_(x)}: {', '.join(fora)}")
         if dom(x):
@@ -147,14 +151,14 @@ def conferir(escala):
         q = {n: sum(e[n][x] == "B" for x in mes) for n in e}
         maior = max((v, n) for n, v in q.items() if n not in ("Rafael", "Miro", "Chef"))
         menos = [f"{n} {q[n]}" for n in ("Rafael", "Miro", "Chef") if q[n] < maior[0]]
-        if menos:
+        if menos and ve(mes[0]):
             at["Cozinha"].append(f"Dobras em {nome_mes}: {' e '.join(menos)}, menos que {maior[1]} ({maior[0]}). "
                                  "Quem é da manhã só dobra no sábado ou na véspera da folga.")
     # Refeitório
     j = escala["Refeitório"]["Joelma"]
     junto = [x for x in ABERTOS if j[x] == e["Rafael"][x] == "F"]
     assert not junto, junto
-    sab = [x for x in ABERTOS if j[x] == "F" and x.weekday() == 5]
+    sab = [x for x in ABERTOS if ve(x) and j[x] == "F" and x.weekday() == 5]
     if sab:
         at["Refeitório"].append(f"Joelma folga em sábado: {lista(sab)} (evitar).")
     return at

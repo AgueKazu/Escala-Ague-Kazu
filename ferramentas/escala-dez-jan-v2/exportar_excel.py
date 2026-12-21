@@ -8,7 +8,7 @@ from openpyxl.utils import get_column_letter as L
 
 from conferencia import horario
 from modelo import DEZ, GERAIS, FERIADOS, JAN, MANHA, NOMES_DIA, SETORES, dom
-from textos import CAB_PESSOAS, CONTAGEM_TXT, DATAS_TXT, GERAIS_TXT, LEGENDA, blocos, rotulos_contagem, tabela_pessoas
+from textos import CONTAGEM_TXT, GERAIS_TXT, LEGENDA, blocos, cab_pessoas, datas_txt, rotulos_contagem, tabela_pessoas, titulo
 
 CORES = {"data": "D9D9D9", "F": "E53935", "X": "66BB6A", "B": "FFA726", "DOM": "F8BBD9",
          "T": "FFFFFF", "total": "F2F2F2", "titulo": "1F3A5F"}
@@ -58,19 +58,19 @@ def legenda(ws, r):
     ws.row_dimensions[r].height = 20
 
 
-def aba_setor(wb, s, e, atencao):
+def aba_setor(wb, s, e, atencao, meses):
     ws = wb.create_sheet(s.nome)
     ws.sheet_view.showGridLines = False
     ws.column_dimensions["A"].width = 17
     for c in range(2, 33):
         ws.column_dimensions[L(c)].width = 6.6
     ws.column_dimensions[L(33)].width = ws.column_dimensions[L(34)].width = 8.5
-    cel(ws, 1, 1, f"{s.nome} · Escala 5x2 · Dezembro/2026 e Janeiro/2027", negrito=True, tam=16,
+    cel(ws, 1, 1, f"{s.nome} · Escala 5x2 · {titulo(meses)}", negrito=True, tam=16,
         fcor=CORES["titulo"], al=Alignment(vertical="center"), borda=False)
     ws.row_dimensions[1].height = 28
     legenda(ws, 2)
     r = 4
-    for tit, linhas in blocos(s, atencao):
+    for tit, linhas in blocos(s, atencao, meses):
         cel(ws, r, 1, tit, "data", True, 10, al=Alignment(vertical="top", wrap_text=True))
         txt = "\n".join("• " + t for t in linhas)
         cel(ws, r, 2, txt, tam=10, al=Alignment(vertical="top", wrap_text=True), ate=ULT)
@@ -79,13 +79,15 @@ def aba_setor(wb, s, e, atencao):
     r += 1
     # pessoas: colunas de largura diferente, montadas com células mescladas
     faixas = [(1, 1), (2, 3), (4, 8), (9, 14), (15, 20), (21, 26), (27, 34)]
-    for i, linha in enumerate([CAB_PESSOAS] + tabela_pessoas(s, e)):
+    if len(meses) == 1:
+        faixas = [(1, 1), (2, 3), (4, 12), (13, 22), (23, 34)]
+    for i, linha in enumerate([cab_pessoas(meses)] + tabela_pessoas(s, e, meses)):
         for j, (v, (a, b)) in enumerate(zip(linha, faixas)):
             cel(ws, r, a, v, "data" if i == 0 else None, i == 0 or j == 0, 9, al=CENTRO if i == 0 else ESQ, ate=b)
         ws.row_dimensions[r].height = 18 if i == 0 else 27
         r += 1
 
-    for nome_mes, mes in MESES:
+    for nome_mes, mes in meses:
         r += 1
         cel(ws, r, 1, f"{s.nome} · {nome_mes}", negrito=True, tam=13, fcor=CORES["titulo"],
             al=Alignment(vertical="center"), borda=False)
@@ -153,11 +155,11 @@ def aba_setor(wb, s, e, atencao):
     from openpyxl.worksheet.pagebreak import Break
     for q in range(1, ws.max_row):
         v = ws.cell(q, 1).value
-        if v == f"{s.nome} · Dezembro/2026" or (len(s.pessoas) > 6 and v == f"{s.nome} · Janeiro/2027"):
+        if v == f"{s.nome} · {meses[0][0]}" or (len(s.pessoas) > 6 and v == f"{s.nome} · Janeiro/2027"):
             ws.row_breaks.append(Break(id=q - 1))
 
 
-def aba_resumo(wb, escala, atencao):
+def aba_resumo(wb, escala, atencao, meses):
     ws = wb.active
     ws.title = "Resumo"
     ws.sheet_view.showGridLines = False
@@ -165,13 +167,13 @@ def aba_resumo(wb, escala, atencao):
         ws.column_dimensions[c].width = w
     ws.column_dimensions["H"].width = 40
     livre = Alignment(vertical="center")
-    cel(ws, 1, 1, "Escala 5x2 · Dezembro/2026 e Janeiro/2027", negrito=True, tam=16, fcor=CORES["titulo"], al=livre, borda=False)
+    cel(ws, 1, 1, f"Escala 5x2 · {titulo(meses)}", negrito=True, tam=16, fcor=CORES["titulo"], al=livre, borda=False)
     ws.row_dimensions[1].height = 28
     r = 3
     for cor, t in LEGENDA:
         cel(ws, r, 1, t, cor, True, 10, "FFFFFF" if cor == "F" else "000000", ESQ, ate=3)
         r += 1
-    for tit, ls in [("Regras gerais", GERAIS_TXT), ("Datas especiais", DATAS_TXT)] + [
+    for tit, ls in [("Regras gerais", GERAIS_TXT), ("Datas especiais", datas_txt(meses))] + [
             (f"Pontos de atenção · {s}", ls) for s, ls in atencao.items() if ls]:
         r += 1
         cel(ws, r, 1, tit, negrito=True, tam=11, fcor=CORES["titulo"], al=livre, borda=False)
@@ -183,7 +185,7 @@ def aba_resumo(wb, escala, atencao):
     r += 1
     cel(ws, r, 1, "Totais por funcionário", negrito=True, tam=11, fcor=CORES["titulo"], al=livre, borda=False)
     r += 1
-    for c, t in enumerate(["Setor", "Funcionário", "Horário", "Folgas dez", "Dobras dez", "Folgas jan", "Dobras jan"], 1):
+    for c, t in enumerate(["Setor", "Funcionário", "Horário"] + [f"{c} {n[:3].lower()}" for n, _ in meses for c in ("Folgas", "Dobras")], 1):
         cel(ws, r, c, t, "data", True, 10)
     for s in SETORES:
         alvo = wb[s.nome]
@@ -194,9 +196,8 @@ def aba_resumo(wb, escala, atencao):
                 achadas.setdefault(alvo.cell(q, 1).value, []).append(q)
         for p in s.pessoas:
             r += 1
-            a, b = achadas[p.nome]
             vals = [s.nome, p.nome, f"{p.horario[0]}–{p.horario[1]}"] + [
-                f"='{s.nome}'!{c}{q}" for q in (a, b) for c in ("AG", "AH")]
+                f"='{s.nome}'!{c}{q}" for q in achadas[p.nome] for c in ("AG", "AH")]
             for c, v in enumerate(vals, 1):
                 cel(ws, r, c, v, negrito=c == 2, tam=10, al=ESQ if c < 4 else CENTRO)
     ws.page_setup.orientation = "landscape"
@@ -205,12 +206,12 @@ def aba_resumo(wb, escala, atencao):
     ws.sheet_properties.pageSetUpPr.fitToPage = True
 
 
-def gerar_excel(caminho, escala, atencao, setores):
+def gerar_excel(caminho, escala, atencao, setores, meses=MESES):
     wb = Workbook()
     for s in setores:
-        aba_setor(wb, s, escala[s.nome], atencao[s.nome])
+        aba_setor(wb, s, escala[s.nome], atencao[s.nome], meses)
     if len(setores) > 1:
-        aba_resumo(wb, escala, atencao)
+        aba_resumo(wb, escala, atencao, meses)
     else:
         del wb["Sheet"]
     wb.save(caminho)

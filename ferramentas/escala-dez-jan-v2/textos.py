@@ -1,6 +1,6 @@
 """Textos da descrição que aparece acima da escala, iguais no Excel e no Word."""
 
-from modelo import DEZ, JAN, MANHA, NOITE, SETORES
+from modelo import MANHA, NOITE, SETORES
 
 LEGENDA = [
     ("data", "Datas"), ("F", "FOLGA: folga"), ("X", "FER: feriado, restaurante fechado"),
@@ -48,24 +48,35 @@ def dias(linha, mes, cod):
     return ", ".join(f"{x.day:02d}" for x in mes if linha[x] == cod) or "–"
 
 
-CAB_PESSOAS = ["Funcionário", "Horário", "Folgas em dezembro", "Dobras em dezembro",
-               "Folgas em janeiro", "Dobras em janeiro", "Observação"]
+def titulo(meses):
+    return "Dezembro/2026 e Janeiro/2027" if len(meses) == 2 else meses[0][0]
 
 
-def tabela_pessoas(setor, e):
+def datas_txt(meses):
+    if len(meses) == 2:
+        return DATAS_TXT
+    return [t.replace("25/12 (sexta) e ", "") for t in DATAS_TXT if "/01" in t]
+
+
+def cab_pessoas(meses):
+    cols = [f"{c} em {n.split('/')[0].lower()}" for n, _ in meses for c in ("Folgas", "Dobras")]
+    return ["Funcionário", "Horário"] + cols + ["Observação"]
+
+
+def tabela_pessoas(setor, e, meses):
     return [[p.nome, f"{p.horario[0]}–{p.horario[1]}",
-             dias(e[p.nome], DEZ, "F"), dias(e[p.nome], DEZ, "B") if p.dobra else "não dobra",
-             dias(e[p.nome], JAN, "F"), dias(e[p.nome], JAN, "B") if p.dobra else "não dobra",
-             (p.obs[:1].upper() + p.obs[1:]) or "–"] for p in setor.pessoas]
+             *[v for _, mes in meses for v in (dias(e[p.nome], mes, "F"),
+                                               dias(e[p.nome], mes, "B") if p.dobra else "não dobra")],
+             ("–" if len(meses) == 1 and "20/12" in p.obs else p.obs[:1].upper() + p.obs[1:]) or "–"] for p in setor.pessoas]
 
 
-def blocos(setor, atencao):
+def blocos(setor, atencao, meses):
     """[(título, [linhas])] na ordem em que aparecem."""
     return [
         ("Horários", horarios(setor)),
-        ("Regras do setor", setor.regras),
+        ("Regras do setor", [t for t in setor.regras if len(meses) == 2 or "20/12" not in t]),
         ("Regras gerais", GERAIS_TXT),
-        ("Datas especiais", DATAS_TXT),
+        ("Datas especiais", datas_txt(meses)),
         ("Pontos de atenção", atencao or ["Nenhum. Todas as regras do setor foram cumpridas."]),
     ]
 
