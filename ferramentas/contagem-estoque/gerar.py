@@ -29,6 +29,7 @@ INSTRUCOES = [
     "Não tem o produto? Escreva 0. Em branco quer dizer que ainda falta contar.",
     "Uma pessoa conta e outra confere.",
     "O custo unitário é o da mesma unidade contada: contou em kg, use o preço por kg.",
+    "Contou em pacote, caixa ou unidade? Preencha quantos kg tem cada um e o total em kg sai sozinho.",
 ]
 LEGENDA = ("Unidades: un = unidade, cx = caixa, pct = pacote, gf = garrafa, lt = lata, sc = saco, "
            "fd = fardo, rl = rolo, bdj = bandeja, mç = maço.")
@@ -60,6 +61,7 @@ def excel(caminho):
     inteiro, pct = f(align="center", num_format="0", **b), f(align="center", num_format="0%", **b)
     tot = {"bold": True, "bg_color": "#" + CINZA, **b}
     t_txt, t_int = f(**tot), f(align="center", num_format="0", **tot)
+    kg, t_kg = f(num_format="#,##0.00", **b), f(num_format="#,##0.00", **tot)
     t_pct, t_din = f(align="center", num_format="0%", **tot), f(num_format='"R$" #,##0.00', **tot)
     rot, solto = f(bold=True), f(text_wrap=True)
     vermelho = wb.add_format({"bg_color": "#F8C9C6", "font_color": "#B71C1C"})
@@ -72,8 +74,9 @@ def excel(caminho):
     rs.hide_gridlines(2)
     rs.set_column("A:A", 20)
     rs.set_column("B:E", 13)
-    rs.set_column("F:F", 18)
-    rs.set_column("G:G", 12)
+    rs.set_column("F:F", 14)
+    rs.set_column("G:G", 18)
+    rs.set_column("H:H", 12)
     rs.set_row(0, 30)
     rs.write("A1", "Ague Kazu · Contagem de estoque de fim de ano", titulo)
     rs.write("A2", "Data da contagem", rot)
@@ -81,7 +84,7 @@ def excel(caminho):
     rs.write("C2", "  Mude aqui e a data muda em todas as abas.", f(font_color="#666666"))
     rs.set_row(3, 34)
     rs.write_row("A4", ["Setor", "Itens na lista", "Já contados", "Faltam contar", "Contados sem custo",
-                        "Valor em estoque", "% do total"], cab)
+                        "Total em kg", "Valor em estoque", "% do total"], cab)
     for i, s in enumerate(SETORES):
         r, n = 5 + i, len(itens(s))
         ult = PRIMEIRA + n + EXTRAS_EXCEL - 1
@@ -94,25 +97,27 @@ def excel(caminho):
         rs.write_formula(r - 1, 1, f'=COUNTIFS({col("B")},"<>")', inteiro, n)
         rs.write_formula(r - 1, 2, f'=COUNTIFS({col("B")},"<>",{col("D")},"<>")', inteiro, 0)
         rs.write_formula(r - 1, 3, f"=B{r}-C{r}", inteiro, n)
-        rs.write_formula(r - 1, 4, f'=COUNTIFS({col("B")},"<>",{col("D")},">0",{col("E")},"")', inteiro, 0)
-        rs.write_formula(r - 1, 5, f'=SUM({col("F")})', din, 0)
-        rs.write_formula(r - 1, 6, f"=IF($F$10=0,0,F{r}/$F$10)", pct, 0)
+        rs.write_formula(r - 1, 4, f'=COUNTIFS({col("B")},"<>",{col("D")},">0",{col("G")},"")', inteiro, 0)
+        rs.write_formula(r - 1, 5, f'=SUM({col("F")})', kg, 0)
+        rs.write_formula(r - 1, 6, f'=SUM({col("H")})', din, 0)
+        rs.write_formula(r - 1, 7, f"=IF($G$10=0,0,G{r}/$G$10)", pct, 0)
     total = sum(len(itens(s)) for s in SETORES)
     rs.set_row(9, 26)
     rs.write("A10", "Total da casa", t_txt)
-    for c, fmt, v in (("B", t_int, total), ("C", t_int, 0), ("D", t_int, total), ("E", t_int, 0), ("F", t_din, 0)):
+    for c, fmt, v in (("B", t_int, total), ("C", t_int, 0), ("D", t_int, total), ("E", t_int, 0), ("F", t_kg, 0),
+                      ("G", t_din, 0)):
         rs.write_formula(f"{c}10", f"=SUM({c}5:{c}9)", fmt, v)
-    rs.write_formula("G10", "=SUM(G5:G9)", t_pct, 0)
+    rs.write_formula("H10", "=SUM(H5:H9)", t_pct, 0)
     rs.conditional_format("D5:E9", {"type": "cell", "criteria": ">", "value": 0, "format": alerta})
     rs.write("A12", "Como contar", f(bold=True, font_size=13, font_color="#" + AZUL))
     for i, t in enumerate(INSTRUCOES):
-        rs.merge_range(12 + i, 0, 12 + i, 6, f"{i + 1}. {t}", solto)
+        rs.merge_range(12 + i, 0, 12 + i, 7, f"{i + 1}. {t}", solto)
         rs.set_row(12 + i, 20)
     linha = 13 + len(INSTRUCOES)
-    rs.merge_range(linha, 0, linha, 6, "Células amarelas são para preencher. Em laranja, o que ainda falta. "
+    rs.merge_range(linha, 0, linha, 7, "Células amarelas são para preencher. Em laranja, o que ainda falta. "
                    "Em vermelho, produto vencido na data da contagem.", solto)
     rs.set_row(linha, 34)
-    rs.merge_range(linha + 1, 0, linha + 1, 6, LEGENDA, solto)
+    rs.merge_range(linha + 1, 0, linha + 1, 7, LEGENDA, solto)
     rs.set_row(linha + 1, 34)
     rs.set_landscape()
     rs.set_paper(9)
@@ -124,7 +129,7 @@ def excel(caminho):
         n = len(lista) + EXTRAS_EXCEL
         ult = PRIMEIRA + n - 1
         ws.hide_gridlines(2)
-        for c, w in zip("ABCDEFGH", (37, 33, 10, 13, 15, 16, 14, 28)):
+        for c, w in zip("ABCDEFGHIJ", (37, 33, 10, 13, 13, 13, 15, 16, 14, 26)):
             ws.set_column(f"{c}:{c}", w)
         ws.set_row(0, 30)
         ws.write("A1", f"{s} · Contagem de estoque", titulo)
@@ -133,13 +138,14 @@ def excel(caminho):
         ws.write("A3", "Contado por", rot)
         ws.write_blank("B3", None, txt_dig)
         ws.write("D3", "Conferido por", rot)
-        ws.merge_range("E3:F3", "", txt_dig)
+        ws.merge_range("E3:G3", "", txt_dig)
         ws.write("D2", "Valor do setor", rot)
-        ws.merge_range("E2:F2", "", t_din)
-        ws.write_formula("E2", f"=SUM(F{PRIMEIRA}:F{ult})", t_din, 0)
-        ws.write_url("H1", "internal:Resumo!A1", f(font_color="#" + AZUL, underline=1), "Voltar ao resumo")
+        ws.merge_range("E2:G2", "", t_din)
+        ws.write_formula("E2", f"=SUM(H{PRIMEIRA}:H{ult})", t_din, 0)
+        ws.write_url("J1", "internal:Resumo!A1", f(font_color="#" + AZUL, underline=1), "Voltar ao resumo")
         ws.set_row(4, 32)
-        ws.write_row(PRIMEIRA - 2, 0, ["Categoria", "Produto", "Unidade", "Quantidade contada", "Custo unitário",
+        ws.write_row(PRIMEIRA - 2, 0, ["Categoria", "Produto", "Unidade", "Quantidade contada", "Kg de cada unidade",
+                                       "Total em kg", "Custo unitário",
                                        "Valor total", "Validade", "Observação"], cab)
         for i in range(n):
             r = PRIMEIRA - 1 + i
@@ -153,30 +159,37 @@ def excel(caminho):
                 for c, fmt in enumerate((txt_dig, txt_dig, un)):
                     ws.write_blank(r, c, None, fmt)
             ws.write_blank(r, 3, None, num)
-            ws.write_blank(r, 4, None, din_dig)
-            ws.write_formula(r, 5, f'=IF(OR(D{r + 1}="",E{r + 1}=""),"",D{r + 1}*E{r + 1})', din, "")
-            ws.write_blank(r, 6, None, data)
-            ws.write_blank(r, 7, None, txt_dig)
+            x = r + 1
+            if i < len(lista) and u in ("kg", "g"):  # já é peso: não precisa informar
+                ws.write_blank(r, 4, None, txt)
+            else:
+                ws.write_blank(r, 4, None, num)
+            ws.write_formula(r, 5, f'=IF(D{x}="","",IF(C{x}="kg",D{x},IF(C{x}="g",D{x}/1000,IF(E{x}="","",D{x}*E{x}))))',
+                             kg, "")
+            ws.write_blank(r, 6, None, din_dig)
+            ws.write_formula(r, 7, f'=IF(OR(D{x}="",G{x}=""),"",D{x}*G{x})', din, "")
+            ws.write_blank(r, 8, None, data)
+            ws.write_blank(r, 9, None, txt_dig)
         p = PRIMEIRA
         ws.data_validation(f"C{p}:C{ult}", {"validate": "list", "source": UNIDADES, "error_type": "warning",
                                           "error_title": "Unidade fora da lista", "error_message": "Quer usar mesmo assim?"})
-        for c, nome in (("D", "a quantidade"), ("E", "o custo")):
+        for c, nome in (("D", "a quantidade"), ("E", "o peso em kg"), ("G", "o custo")):
             ws.data_validation(f"{c}{p}:{c}{ult}", {"validate": "decimal", "criteria": ">=", "value": 0,
                                "error_title": "Valor inválido", "error_message": f"Digite {nome} só com números. Ex.: 2,5"})
-        ws.data_validation(f"G{p}:G{ult}", {"validate": "date", "criteria": ">=", "value": datetime.date(2020, 1, 1),
+        ws.data_validation(f"I{p}:I{ult}", {"validate": "date", "criteria": ">=", "value": datetime.date(2020, 1, 1),
                                           "error_title": "Data inválida", "error_message": "Digite a data assim: 15/01/2027"})
-        ws.conditional_format(f"G{p}:G{ult}", {"type": "formula", "format": vermelho,
-                              "criteria": f'=AND($G{p}<>"",$G{p}<$B$2,$D{p}<>0)'})
-        ws.conditional_format(f"E{p}:E{ult}", {"type": "formula", "format": alerta,
-                              "criteria": f'=AND($B{p}<>"",$D{p}>0,$E{p}="")'})
-        ws.autofilter(PRIMEIRA - 2, 0, ult - 1, 7)
+        ws.conditional_format(f"I{p}:I{ult}", {"type": "formula", "format": vermelho,
+                              "criteria": f'=AND($I{p}<>"",$I{p}<$B$2,$D{p}<>0)'})
+        ws.conditional_format(f"G{p}:G{ult}", {"type": "formula", "format": alerta,
+                              "criteria": f'=AND($B{p}<>"",$D{p}>0,$G{p}="")'})
+        ws.autofilter(PRIMEIRA - 2, 0, ult - 1, 9)
         ws.freeze_panes(PRIMEIRA - 1, 2)
         ws.set_landscape()
         ws.set_paper(9)
         ws.set_margins(0.4, 0.4, 0.5, 0.6)
         ws.fit_to_pages(1, 0)
         ws.repeat_rows(PRIMEIRA - 2)
-        ws.print_area(0, 0, ult - 1, 7)
+        ws.print_area(0, 0, ult - 1, 9)
         ws.set_footer(f"&L{s}&RPágina &P de &N")
     wb.close()
 
@@ -228,11 +241,12 @@ def word(s, caminho):
         p = doc.add_paragraph(f"{quem}: ______________________________    Assinatura: ______________________________")
         p.paragraph_format.space_before = Pt(8)
     doc.add_paragraph("Conte só o que está neste setor. Embalagem aberta entra como fração (meia garrafa = 0,5). "
-                      "Se não tiver o produto, escreva 0. Se a unidade for outra, risque e corrija.")
+                      "Se não tiver o produto, escreva 0. Se a unidade for outra, risque e corrija. "
+                      "Kg de cada: contou em pacote, caixa ou unidade? Anote quantos kg tem cada um.")
     doc.add_paragraph(LEGENDA).paragraph_format.space_after = Pt(6)
 
-    larg = [6.4, 2.1, 3.0, 2.9, 4.0]
-    t = doc.add_table(rows=0, cols=5)
+    larg = [5.7, 2.1, 2.7, 2.6, 2.4, 2.9]
+    t = doc.add_table(rows=0, cols=6)
     t.style = "Table Grid"
     t.autofit = False
     for g, w in zip(t._tbl.tblGrid.findall(qn("w:gridCol")), larg):
@@ -248,13 +262,13 @@ def word(s, caminho):
 
     def categoria(nome):
         lin = linha(0.6)
-        c = lin.cells[0].merge(lin.cells[4])
+        c = lin.cells[0].merge(lin.cells[5])
         por(c, nome, 10.5, True, AZUL, CREME)
         c.paragraphs[0].paragraph_format.keep_with_next = True
 
     lin = linha(0.67)
     _el(lin._tr.get_or_add_trPr(), "w:tblHeader")
-    for c, x in zip(lin.cells, ["Produto", "Unidade", "Quantidade", "Validade", "Observação"]):
+    for c, x in zip(lin.cells, ["Produto", "Unidade", "Quantidade", "Kg de cada", "Validade", "Observação"]):
         por(c, x, 10.5, True, "FFFFFF", AZUL, True)
     atual = None
     for cat, prod, u in itens(s):
@@ -264,6 +278,8 @@ def word(s, caminho):
         cs = linha(0.67).cells
         por(cs[0], prod)
         por(cs[1], u, centro=True)
+        if u in ("kg", "g"):  # a quantidade já é o peso
+            por(cs[3], "—", cor="888888", centro=True)
     categoria("Produtos que não estavam na lista")
     for _ in range(EXTRAS_WORD):
         linha(0.67)
