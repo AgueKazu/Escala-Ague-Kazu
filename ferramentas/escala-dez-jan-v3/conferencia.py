@@ -158,7 +158,7 @@ def conferir(escala, meses=(12, 1)):
     pesadas = {}
     for p in SETORES[3].pessoas:
         for sem in SEMANAS:
-            q = sum(e[p.nome][x] == "B" for x in sem)
+            q = sum(e[p.nome][x] == "B" for x in sem if ve(x))
             if q >= 3:
                 pesadas[p.nome] = pesadas.get(p.nome, 0) + 1
     if pesadas:

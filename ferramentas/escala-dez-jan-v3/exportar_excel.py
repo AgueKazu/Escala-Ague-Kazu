@@ -7,8 +7,8 @@ from openpyxl.formatting.rule import FormulaRule
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter as L
 
-from modelo import DEZ, GERAIS, FERIADOS, JAN, MANHA, NOMES_DIA, SETORES, dom
-from textos import CONTAGEM_TXT, DOBRADINHA_TXT, GERAIS_TXT, LEGENDA, blocos, cab_pessoas, datas_txt, rotulos_contagem, tabela_pessoas, titulo
+from modelo import DEZ, GERAIS, FERIADOS, JAN, MANHA, NOMES_DIA, dom
+from textos import DOBRADINHA_TXT, GERAIS_TXT, LEGENDA, blocos, cab_pessoas, datas_txt, fora_do_quadro, nota_contagem, rotulos_contagem, tabela_pessoas, titulo
 
 CORES = {"data": "D9D9D9", "F": "E53935", "X": "66BB6A", "B": "FFA726", "DOM": "F8BBD9",
          "T": "FFFFFF", "total": "F2F2F2", "titulo": "1F3A5F"}
@@ -136,13 +136,16 @@ def aba_setor(wb, s, e, atencao, meses):
                     v = f'=ROWS({sem_j})-COUNTIF({sem_j},"F")'
                 else:
                     v = f'=ROWS({tudo})-COUNTIF({tudo},"F")'
+                extra = sum(e[n][x] != "F" for n in fora_do_quadro(s, e))
+                if extra and v != "–" and (k == 0 or dom(x)):
+                    v += f"+{extra}"  # quem trabalha no dia e não aparece no quadro
                 cel(ws, r, 3 + i, v, "total", True)
             for c, cod in ((34, "AH"), (35, "AI")):
                 cel(ws, r, c, f"=SUM({cod}{ini}:{cod}{fim})" if k == 0 else None, "total", True, 10)
             ws.row_dimensions[r].height = 18
-        if s.nome in CONTAGEM_TXT:
+        if nota_contagem(s, e):
             r += 1
-            cel(ws, r, 1, CONTAGEM_TXT[s.nome], tam=9, al=Alignment(vertical="center"), borda=False)
+            cel(ws, r, 1, nota_contagem(s, e), tam=9, al=Alignment(vertical="center"), borda=False)
         r += 1
     r += 1
     cel(ws, r, 1, "Para mudar um dia, digite na célula: F = folga, D = dobra, X = feriado. Apague para trabalho normal. "
@@ -162,7 +165,7 @@ def aba_setor(wb, s, e, atencao, meses):
             ws.row_breaks.append(Break(id=q - 1))
 
 
-def aba_resumo(wb, escala, atencao, meses):
+def aba_resumo(wb, setores, atencao, meses):
     ws = wb.active
     ws.title = "Resumo"
     ws.sheet_view.showGridLines = False
@@ -190,7 +193,7 @@ def aba_resumo(wb, escala, atencao, meses):
     r += 1
     for c, t in enumerate(["Setor", "Funcionário", "Horário"] + [f"{c} {n[:3].lower()}" for n, _ in meses for c in ("Folgas", "Dobras")], 1):
         cel(ws, r, c, t, "data", True, 10)
-    for s in SETORES:
+    for s in setores:
         alvo = wb[s.nome]
         achadas = {}
         for q in range(1, alvo.max_row + 1):
@@ -214,7 +217,7 @@ def gerar_excel(caminho, escala, atencao, setores, meses=MESES):
     for s in setores:
         aba_setor(wb, s, escala[s.nome], atencao[s.nome], meses)
     if len(setores) > 1:
-        aba_resumo(wb, escala, atencao, meses)
+        aba_resumo(wb, setores, atencao, meses)
     else:
         del wb["Sheet"]
     wb.save(caminho)

@@ -15,7 +15,7 @@ sys.path.insert(0, AQUI)
 from conferencia import conferir  # noqa: E402
 from exportar_excel import MESES, gerar_excel  # noqa: E402
 from exportar_word import gerar_word  # noqa: E402
-from modelo import SETORES, TODOS  # noqa: E402
+from modelo import SETORES, TODOS, Setor  # noqa: E402
 
 PASTA = os.path.join(AQUI, "..", "..", "escalas", "2026-12_2027-01-v3")
 NOME = "escala-5x2-dezembro-2026-janeiro-2027"
@@ -36,12 +36,34 @@ def main():
                       arq, ensure_ascii=False, indent=1)
     escala = ler()
     gerar_arquivos(escala, NOME, MESES, PASTA)
+    gerar_arquivos(escala, "escala-5x2-janeiro-2027", MESES[1:], os.path.join(PASTA, "so-janeiro"), ocultar=("Edna",))
 
 
-def gerar_arquivos(escala, nome, meses, pasta):
+# Como fica cada frase quando Edna não aparece no arquivo ("" = tira a frase)
+SEM_EDNA = [
+    ("Rony, Jair e Edna não dobram", "Rony e Jair não dobram"),
+    (" Edna não vem nos fins de semana.", ""),
+    (" (Edna, o fim de semana)", ""),
+]
+
+
+def esconder(textos, ocultar):
+    saida = []
+    for t in textos:
+        for a, b in SEM_EDNA if ocultar else ():
+            t = t.replace(a, b)
+        if not any(n in t for n in ocultar):
+            saida.append(t)
+    return saida
+
+
+def gerar_arquivos(escala, nome, meses, pasta, ocultar=()):
+    """ocultar: pessoas que trabalham e contam na equipe do dia, mas não aparecem no arquivo."""
     atencao = conferir(escala, [m[0].month for _, m in meses])
+    atencao = {s: esconder(ls, ocultar) for s, ls in atencao.items()}
+    todos = [Setor(s.nome, [p for p in s.pessoas if p.nome not in ocultar], esconder(s.regras, ocultar)) for s in SETORES]
     os.makedirs(os.path.join(pasta, "por-setor"), exist_ok=True)
-    for base, setores in [(nome, SETORES)] + [(f"por-setor/{nome}-{_arquivo(s.nome)}", [s]) for s in SETORES]:
+    for base, setores in [(nome, todos)] + [(f"por-setor/{nome}-{_arquivo(s.nome)}", [s]) for s in todos]:
         base = os.path.join(pasta, base)
         gerar_excel(base + ".xlsx", escala, atencao, setores, meses)
         gerar_word(base + ".docx", escala, atencao, setores, meses)

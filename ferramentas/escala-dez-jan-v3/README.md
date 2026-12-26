@@ -1,6 +1,7 @@
 # Gerador da escala 5×2 de dezembro/2026 e janeiro/2027 (versão 3)
 
 Gera Excel e Word em `escalas/2026-12_2027-01-v3/` (todos os setores) e em `por-setor/`.
+A pasta `so-janeiro/` tem só janeiro, sem Edna no quadro (ela continua contando na equipe da manhã).
 Não faz parte do site: roda só no computador.
 
 ```bash

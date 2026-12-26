@@ -69,7 +69,7 @@ def titulo(meses):
 def datas_txt(meses):
     if len(meses) == 2:
         return DATAS_TXT
-    return [t.replace("25/12 (sexta) e ", "") for t in DATAS_TXT if "/01" in t]
+    return [t.replace("25/12 (sexta) e ", "").replace(" (Edna, o fim de semana)", "") for t in DATAS_TXT if "/01" in t]
 
 
 def cab_pessoas(meses):
@@ -77,18 +77,35 @@ def cab_pessoas(meses):
     return ["Funcionário", "Horário"] + cols + ["Observação"]
 
 
+def _obs(p, meses):
+    t = p.obs if len(meses) == 2 else "; ".join(o for o in p.obs.split("; ") if "/12" not in o)
+    return t[:1].upper() + t[1:] or "–"
+
+
+def fora_do_quadro(setor, e):
+    """Pessoas que contam na equipe do dia mas não aparecem no arquivo."""
+    return [n for n in e if n not in {p.nome for p in setor.pessoas}]
+
+
+def nota_contagem(setor, e):
+    t = CONTAGEM_TXT.get(setor.nome, "")
+    if fora_do_quadro(setor, e):
+        t += " A linha Manhã inclui mais uma pessoa fixa, de segunda a sexta, que não aparece no quadro."
+    return t
+
+
 def tabela_pessoas(setor, e, meses):
     return [[p.nome, f"{p.horario[0]}–{p.horario[1]}",
              *[v for _, mes in meses for v in (dias(e[p.nome], mes, "F"),
                                                dias(e[p.nome], mes, "B") if p.dobra else "não dobra")],
-             ("–" if len(meses) == 1 and "20/12" in p.obs else p.obs[:1].upper() + p.obs[1:]) or "–"] for p in setor.pessoas]
+             _obs(p, meses)] for p in setor.pessoas]
 
 
 def blocos(setor, atencao, meses):
     """[(título, [linhas])] na ordem em que aparecem."""
     return [
         ("Horários", horarios(setor)),
-        ("Regras do setor", [t for t in setor.regras if len(meses) == 2 or "20/12" not in t]),
+        ("Regras do setor", [t.replace(" Chef folga em 04/12.", "") if len(meses) == 1 else t for t in setor.regras if len(meses) == 2 or "20/12" not in t]),
         ("Regras gerais", GERAIS_TXT),
         ("Datas especiais", datas_txt(meses)),
         ("Dobradinha", DOBRADINHA_TXT),

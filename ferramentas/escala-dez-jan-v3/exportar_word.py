@@ -11,7 +11,7 @@ from docx.shared import Cm, Pt, RGBColor
 from conferencia import cobertura_cozinha
 from exportar_excel import CORES, MESES, cor_dia
 from modelo import FERIADOS, GERAIS, NOMES_DIA, dom
-from textos import CONTAGEM_TXT, LEGENDA, blocos, cab_pessoas, rotulos_contagem, tabela_pessoas, titulo
+from textos import LEGENDA, blocos, cab_pessoas, nota_contagem, rotulos_contagem, tabela_pessoas, titulo
 
 
 def _el(pai, tag, **at):
@@ -122,9 +122,9 @@ def secao(doc, s, e, atencao, primeira, meses):
             for i, x in enumerate(mes):
                 por(cs[2 + i], contagem(s, e, x, k), 8, True, None, "total")
             for c, cod in ((33, "F"), (34, "B")):
-                por(cs[c], sum(v[x] == cod for v in e.values() for x in mes) if k == 0 else "", 8, True, None, "total")
-        if s.nome in CONTAGEM_TXT:
-            doc.add_paragraph(CONTAGEM_TXT[s.nome]).paragraph_format.space_before = Pt(4)
+                por(cs[c], sum(e[p.nome][x] == cod for p in s.pessoas for x in mes) if k == 0 else "", 8, True, None, "total")
+        if nota_contagem(s, e):
+            doc.add_paragraph(nota_contagem(s, e)).paragraph_format.space_before = Pt(4)
 
 
 def gerar_word(caminho, escala, atencao, setores, meses=MESES):
