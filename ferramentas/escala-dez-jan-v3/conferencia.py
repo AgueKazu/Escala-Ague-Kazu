@@ -5,7 +5,7 @@ Devolve {setor: [pontos de atenção]}. Erro em regra obrigatória interrompe a 
 
 from datetime import datetime, timedelta
 
-from modelo import ABERTOS, ANTES, DEZ, DOMINGO, FERIADOS, GERAIS, JAN, NOMES_DIA, SEMANA_VIRADA, SEMANAS, SETORES, TODOS, MANHA, d, dom
+from modelo import ABERTOS, ANTES, DEZ, DOMINGO, FERIADOS, GERAIS, JAN, NOMES_DIA, PEDIDOS, SEMANA_VIRADA, SEMANAS, SETORES, TODOS, MANHA, d, dom
 
 
 def dt_(x):
@@ -77,6 +77,8 @@ def conferir(escala, meses=(12, 1)):
         if seguidas:
             at[s.nome].append("Folgas em dias seguidos que não deu para evitar: " + "; ".join(seguidas) + ".")
 
+    for s_, n_, x, folga in PEDIDOS:
+        assert (E(s_, n_, x) == "F") == folga, (s_, n_, x)
     uteis = [x for x in ABERTOS if not dom(x)]
     for s, a, c in (("Bar", "Rafael", "Vinicius"), ("Sushi", "Diogo", "Allan")):
         for x in ABERTOS:

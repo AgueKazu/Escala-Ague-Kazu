@@ -8,7 +8,7 @@ from itertools import combinations
 
 from ortools.sat.python import cp_model
 
-from modelo import ABERTOS, ANTES, AJUSTE_COZINHA, DEZ, FERIADOS, GERAIS, JAN, RECALCULAR, SEMANA_VIRADA, SEMANAS, SETORES, TODOS, UM, MANHA, d, dom
+from modelo import ABERTOS, ANTES, DEZ, FERIADOS, GERAIS, JAN, PEDIDOS, RECALCULAR, SEMANA_VIRADA, SEMANAS, SETORES, TODOS, UM, MANHA, d, dom
 
 
 NUCLEOS = 4
@@ -42,13 +42,18 @@ def resolver(setor, escala, tempo, anterior, dobradinha=False):
             m.Add(f[n, x] == 0)
         if anterior and RECALCULAR:
             for x in TODOS:
-                if x in AJUSTE_COZINHA and setor.nome == "Cozinha":  # mexer o mínimo no que já foi publicado
+                if x in RECALCULAR:  # mexer o mínimo no que já foi publicado
                     ant = anterior[setor.nome][n][x]
-                    P(400, 1 - f[n, x] if ant == "F" else f[n, x])
-                    P(400, 1 - b[n, x] if ant == "B" else b[n, x])
-                elif x not in RECALCULAR:
+                    custo = 8 if d(4, 1) <= x <= d(10, 1) else 40  # a semana das trocas pode mexer mais
+                    P(custo, 1 - f[n, x] if ant == "F" else f[n, x])
+                    P(custo, 1 - b[n, x] if ant == "B" else b[n, x])
+                else:
                     m.Add(f[n, x] == (anterior[setor.nome][n][x] == "F"))
                     m.Add(b[n, x] == (anterior[setor.nome][n][x] == "B"))
+
+        for s_, n_, x, folga in PEDIDOS:
+            if (s_, n_) == (setor.nome, n):
+                m.Add(f[n, x] == folga)
 
         for sem in SEMANAS:
             tot = sum(f[n, x] for x in sem)

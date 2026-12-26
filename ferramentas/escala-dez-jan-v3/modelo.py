@@ -22,10 +22,14 @@ FERIADOS = [d(25, 12), d(1, 1)]  # restaurante fechado, não conta como folga
 GERAIS = [ANTES, d(2, 1), d(3, 1), d(27, 1)]  # folga de toda a equipe
 SEMANAS = [TODOS[i:i + 7] for i in range(0, len(TODOS), 7)]  # segunda a domingo
 SEMANA_VIRADA = SEMANAS[4]  # 28/12 a 03/01
-# Dezembro já foi publicado: o --recalcular só muda janeiro e, na cozinha, o mínimo de 01 a 20/12
-# (folga do Chef em 04/12). O resto fica como está em escala.json.
+# A escala já foi publicada: o --recalcular mantém dezembro e muda o mínimo de janeiro.
 RECALCULAR = JAN
-AJUSTE_COZINHA = [x for x in DEZ if x.day <= 20]
+# Trocas pedidas pelo dono: (setor, pessoa, dia, folga?)
+PEDIDOS = [
+    ("Salão", "Adriano", d(4, 1), False), ("Salão", "Guilherme", d(4, 1), True),
+    ("Cozinha", "Rafael", d(4, 1), False), ("Cozinha", "Chef", d(4, 1), True),
+    ("Pia", "Claudia", d(4, 1), False), ("Pia", "Ilma", d(4, 1), True),
+]
 ABERTOS = [x for x in TODOS if x not in FERIADOS and x not in GERAIS]
 
 
