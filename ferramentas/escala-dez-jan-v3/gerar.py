@@ -36,7 +36,7 @@ def main():
                       arq, ensure_ascii=False, indent=1)
     escala = ler()
     gerar_arquivos(escala, NOME, MESES, PASTA)
-    gerar_arquivos(escala, "escala-5x2-janeiro-2027", MESES[1:], os.path.join(PASTA, "so-janeiro"), ocultar=("Edna",))
+    gerar_arquivos(escala, "escala-5x2-janeiro-2027", MESES[1:], os.path.join(PASTA, "so-janeiro"), ocultar=("Edna",), totais=False)
 
 
 # Como fica cada frase quando Edna não aparece no arquivo ("" = tira a frase)
@@ -57,11 +57,11 @@ def esconder(textos, ocultar):
     return saida
 
 
-def gerar_arquivos(escala, nome, meses, pasta, ocultar=()):
+def gerar_arquivos(escala, nome, meses, pasta, ocultar=(), totais=True):
     """ocultar: pessoas que trabalham e contam na equipe do dia, mas não aparecem no arquivo."""
     atencao = conferir(escala, [m[0].month for _, m in meses])
     atencao = {s: esconder(ls, ocultar) for s, ls in atencao.items()}
-    todos = [Setor(s.nome, [p for p in s.pessoas if p.nome not in ocultar], esconder(s.regras, ocultar)) for s in SETORES]
+    todos = [Setor(s.nome, [p for p in s.pessoas if p.nome not in ocultar], esconder(s.regras, ocultar), totais) for s in SETORES]
     os.makedirs(os.path.join(pasta, "por-setor"), exist_ok=True)
     for base, setores in [(nome, todos)] + [(f"por-setor/{nome}-{_arquivo(s.nome)}", [s]) for s in todos]:
         base = os.path.join(pasta, base)

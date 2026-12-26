@@ -96,12 +96,12 @@ def secao(doc, s, e, atencao, primeira, meses):
         h = doc.add_heading(f"{s.nome} · {nome_mes}", 2)
         h.paragraph_format.page_break_before = len(s.pessoas) > 6
         rot = rotulos_contagem(s)
-        t = tabela(doc, 2 + len(s.pessoas) + len(rot), [1.85, 1.95] + [0.7] * 31 + [1.0, 1.05], 8)
+        t = tabela(doc, 2 + len(s.pessoas) + len(rot), [1.85, 1.95] + ([0.7] * 31 + [1.0, 1.05] if s.totais else [0.76] * 31), 8)
         a, b = t.rows[0], t.rows[1]
         repetir(a)
         repetir(b)
         ca, cb = a.cells, b.cells
-        for c, txt in ((0, "Funcionário"), (1, "Horário"), (33, "Folgas"), (34, "Dobras")):
+        for c, txt in ((0, "Funcionário"), (1, "Horário"), (33, "Folgas"), (34, "Dobras"))[:4 if s.totais else 2]:
             por(ca[c].merge(cb[c]), txt, 7 if c < 2 else 6.5, True, None, "data")
         for i, x in enumerate(mes):
             por(ca[2 + i], f"{x:%d/%m}", 6, True, None, "data")
@@ -114,6 +114,8 @@ def secao(doc, s, e, atencao, primeira, meses):
             for i, x in enumerate(mes):
                 cor = cor_dia(e[p.nome][x], x)
                 por(cs[2 + i], "", 6, fundo=None if cor == "T" else cor)
+            if not s.totais:
+                continue
             por(cs[33], sum(e[p.nome][x] == "F" for x in mes), 9, True, None, "total")
             por(cs[34], sum(e[p.nome][x] == "B" for x in mes), 9, True, None, "total")
         for k, nome in enumerate(rot):
@@ -121,7 +123,7 @@ def secao(doc, s, e, atencao, primeira, meses):
             por(cs[0].merge(cs[1]), nome, 7, True, None, "total", True)
             for i, x in enumerate(mes):
                 por(cs[2 + i], contagem(s, e, x, k), 8, True, None, "total")
-            for c, cod in ((33, "F"), (34, "B")):
+            for c, cod in ((33, "F"), (34, "B")) if s.totais else ():
                 por(cs[c], sum(e[p.nome][x] == cod for p in s.pessoas for x in mes) if k == 0 else "", 8, True, None, "total")
         if nota_contagem(s, e):
             doc.add_paragraph(nota_contagem(s, e)).paragraph_format.space_before = Pt(4)

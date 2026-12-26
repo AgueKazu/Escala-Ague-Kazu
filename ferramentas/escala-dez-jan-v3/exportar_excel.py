@@ -70,7 +70,7 @@ def aba_setor(wb, s, e, atencao, meses):
     for tit, linhas in blocos(s, atencao, meses):
         cel(ws, r, 1, tit, "data", True, 10, al=Alignment(vertical="top", wrap_text=True))
         txt = "\n".join("• " + t for t in linhas)
-        cel(ws, r, 2, txt, tam=10, al=Alignment(vertical="top", wrap_text=True), ate=ULT)
+        cel(ws, r, 2, txt, tam=10, al=Alignment(vertical="top", wrap_text=True), ate=ULT if s.totais else ULT - 2)
         ws.row_dimensions[r].height = 14 * sum(math.ceil(len(t) / 185) for t in linhas) + 6
         r += 1
     r += 1
@@ -78,6 +78,8 @@ def aba_setor(wb, s, e, atencao, meses):
     faixas = [(1, 1), (2, 2), (3, 8), (9, 14), (15, 21), (22, 28), (29, 35)]
     if len(meses) == 1:
         faixas = [(1, 1), (2, 2), (3, 12), (13, 22), (23, 35)]
+    if not s.totais:
+        faixas[-1] = (faixas[-1][0], ULT - 2)
     for i, linha in enumerate([cab_pessoas(meses)] + tabela_pessoas(s, e, meses)):
         for j, (v, (a, b)) in enumerate(zip(linha, faixas)):
             cel(ws, r, a, v, "data" if i == 0 else None, i == 0 or j == 0, 9, al=CENTRO if i == 0 else ESQ, ate=b)
@@ -93,7 +95,7 @@ def aba_setor(wb, s, e, atencao, meses):
         for i, x in enumerate(mes):
             cel(ws, h1, 3 + i, f"{x:%d/%m}", "data", True)
             cel(ws, h2, 3 + i, NOMES_DIA[x.weekday()], "DOM" if dom(x) else "data", True)
-        for c, t in ((1, "Funcionário"), (2, "Horário"), (34, "Total de folgas"), (35, "Total de dobras")):
+        for c, t in ((1, "Funcionário"), (2, "Horário"), (34, "Total de folgas"), (35, "Total de dobras"))[:4 if s.totais else 2]:
             cel(ws, h1, c, t, "data", True, 9 if c < 3 else 8)
             cel(ws, h2, c, None, "data")
             ws.merge_cells(start_row=h1, start_column=c, end_row=h2, end_column=c)
@@ -108,8 +110,9 @@ def aba_setor(wb, s, e, atencao, meses):
                 cod = e[p.nome][x]
                 cel(ws, r, 3 + i, CODIGO[cod], cor_dia(cod, x)).number_format = ";;;"
             fx = f"C{r}:AG{r}"
-            cel(ws, r, 34, f'=COUNTIF({fx},"F")', "total", True, 11)
-            cel(ws, r, 35, f'=COUNTIF({fx},"D")', "total", True, 11)
+            if s.totais:
+                cel(ws, r, 34, f'=COUNTIF({fx},"F")', "total", True, 11)
+                cel(ws, r, 35, f'=COUNTIF({fx},"D")', "total", True, 11)
             ws.row_dimensions[r].height = 26
         ini, fim = h2 + 1, r
         area = f"C{ini}:AG{fim}"  # trocar a letra da célula muda a cor sozinho
@@ -140,7 +143,7 @@ def aba_setor(wb, s, e, atencao, meses):
                 if extra and v != "–" and (k == 0 or dom(x)):
                     v += f"+{extra}"  # quem trabalha no dia e não aparece no quadro
                 cel(ws, r, 3 + i, v, "total", True)
-            for c, cod in ((34, "AH"), (35, "AI")):
+            for c, cod in ((34, "AH"), (35, "AI")) if s.totais else ():
                 cel(ws, r, c, f"=SUM({cod}{ini}:{cod}{fim})" if k == 0 else None, "total", True, 10)
             ws.row_dimensions[r].height = 18
         if nota_contagem(s, e):
@@ -149,7 +152,7 @@ def aba_setor(wb, s, e, atencao, meses):
         r += 1
     r += 1
     cel(ws, r, 1, "Para mudar um dia, digite na célula: F = folga, D = dobra, X = feriado. Apague para trabalho normal. "
-        "A letra fica escondida; a cor e os totais mudam sozinhos.", tam=9, al=Alignment(vertical="center"), borda=False)
+        "A letra fica escondida; " + ("a cor e os totais mudam sozinhos." if s.totais else "a cor muda sozinha."), tam=9, al=Alignment(vertical="center"), borda=False)
     ws.freeze_panes = "B2"
     ws.page_setup.orientation = "landscape"
     ws.page_setup.paperSize = ws.PAPERSIZE_A4
@@ -188,6 +191,16 @@ def aba_resumo(wb, setores, atencao, meses):
             cel(ws, r, 1, "• " + t, tam=10, al=Alignment(wrap_text=True, vertical="top"), borda=False, ate=8)
             altura(ws, r, t, 140)
         r += 1
+    if setores[0].totais:
+        totais_resumo(wb, ws, r, setores, meses)
+    ws.page_setup.orientation = "landscape"
+    ws.page_setup.paperSize = ws.PAPERSIZE_A4
+    ws.page_setup.fitToWidth, ws.page_setup.fitToHeight = 1, 0
+    ws.sheet_properties.pageSetUpPr.fitToPage = True
+
+
+def totais_resumo(wb, ws, r, setores, meses):
+    livre = Alignment(vertical="center")
     r += 1
     cel(ws, r, 1, "Totais por funcionário", negrito=True, tam=11, fcor=CORES["titulo"], al=livre, borda=False)
     r += 1
@@ -206,10 +219,6 @@ def aba_resumo(wb, setores, atencao, meses):
                 f"='{s.nome}'!{c}{q}" for q in achadas[p.nome] for c in ("AH", "AI")]
             for c, v in enumerate(vals, 1):
                 cel(ws, r, c, v, negrito=c == 2, tam=10, al=ESQ if c < 4 else CENTRO)
-    ws.page_setup.orientation = "landscape"
-    ws.page_setup.paperSize = ws.PAPERSIZE_A4
-    ws.page_setup.fitToWidth, ws.page_setup.fitToHeight = 1, 0
-    ws.sheet_properties.pageSetUpPr.fitToPage = True
 
 
 def gerar_excel(caminho, escala, atencao, setores, meses=MESES):

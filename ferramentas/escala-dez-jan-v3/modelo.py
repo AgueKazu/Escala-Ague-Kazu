@@ -62,6 +62,7 @@ class Setor:
     nome: str
     pessoas: list
     regras: list
+    totais: bool = True  # mostra as colunas de total de folgas e dobras
 
 
 SETORES = [
