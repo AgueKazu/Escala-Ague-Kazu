@@ -129,7 +129,7 @@ def secao(doc, s, e, atencao, primeira, meses):
             doc.add_paragraph(nota_contagem(s, e)).paragraph_format.space_before = Pt(4)
 
 
-def gerar_word(caminho, escala, atencao, setores, meses=MESES):
+def novo_documento():
     doc = Document()
     sec = doc.sections[0]
     sec.orientation = WD_ORIENT.LANDSCAPE
@@ -148,8 +148,47 @@ def gerar_word(caminho, escala, atencao, setores, meses=MESES):
         st.paragraph_format.space_before, st.paragraph_format.space_after = Pt(antes), Pt(depois)
         if nome.startswith("Heading"):
             st.font.color.rgb = RGBColor.from_string(CORES["titulo"])
+    return doc
+
+
+def gerar_word(caminho, escala, atencao, setores, meses=MESES):
+    doc = novo_documento()
     doc.core_properties.title = f"Escala 5x2 · {titulo(meses)}"
     doc.core_properties.author = "Ague Kazu"
     for i, s in enumerate(setores):
         secao(doc, s, escala[s.nome], atencao[s.nome], i == 0, meses)
+    doc.save(caminho)
+
+
+PAGINAS = [("Bar", "Sushi"), ("Salão",), ("Cozinha",), ("Pia", "Refeitório")]
+
+
+def gerar_calendario(caminho, escala, setores, nome_mes, mes):
+    """Só os quadros de cores, uma página para cada grupo de PAGINAS."""
+    doc = novo_documento()
+    doc.core_properties.title = f"Escala 5x2 · {nome_mes}"
+    doc.core_properties.author = "Ague Kazu"
+    por_nome = {s.nome: s for s in setores}
+    for k, grupo in enumerate(PAGINAS):
+        for j, nome in enumerate(grupo):
+            s = por_nome[nome]
+            h = doc.add_heading(f"{nome} · {nome_mes}", 1)
+            h.paragraph_format.page_break_before = k > 0 and j == 0
+            h.paragraph_format.space_before = Pt(24 if j else 0)
+            t = tabela(doc, 2 + len(s.pessoas), [2.2, 2.0] + [0.76] * 31, 8)
+            a, b = t.rows[0], t.rows[1]
+            a.height = b.height = Cm(0.6)
+            for c, txt in ((0, "Funcionário"), (1, "Horário")):
+                por(a.cells[c].merge(b.cells[c]), txt, 8, True, None, "data")
+            for i, x in enumerate(mes):
+                por(a.cells[2 + i], f"{x:%d/%m}", 7, True, None, "data")
+                por(b.cells[2 + i], NOMES_DIA[x.weekday()], 7.5, True, None, "DOM" if dom(x) else "data")
+            for lin, p in zip(t.rows[2:], s.pessoas):
+                lin.height = Cm(1.2)
+                cs = lin.cells
+                por(cs[0], p.nome, 10, True, esq=True)
+                por(cs[1], f"{p.horario[0]}–{p.horario[1]}", 7.5)
+                for i, x in enumerate(mes):
+                    cor = cor_dia(escala[nome][p.nome][x], x)
+                    por(cs[2 + i], "", 6, fundo=None if cor == "T" else cor)
     doc.save(caminho)

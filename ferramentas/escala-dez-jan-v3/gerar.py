@@ -14,7 +14,7 @@ sys.path.insert(0, AQUI)
 
 from conferencia import conferir  # noqa: E402
 from exportar_excel import MESES, gerar_excel  # noqa: E402
-from exportar_word import gerar_word  # noqa: E402
+from exportar_word import gerar_calendario, gerar_word  # noqa: E402
 from modelo import SETORES, TODOS, Setor  # noqa: E402
 
 PASTA = os.path.join(AQUI, "..", "..", "escalas", "2026-12_2027-01-v3")
@@ -37,6 +37,8 @@ def main():
     escala = ler()
     gerar_arquivos(escala, NOME, MESES, PASTA)
     gerar_arquivos(escala, "escala-5x2-janeiro-2027", MESES[1:], os.path.join(PASTA, "so-janeiro"), ocultar=("Edna",), totais=False)
+    cal = [Setor(s.nome, [p for p in s.pessoas if p.nome != "Edna"], []) for s in SETORES]
+    gerar_calendario(os.path.join(PASTA, "so-janeiro", "calendario-janeiro-2027.docx"), escala, cal, *MESES[1])
 
 
 # Como fica cada frase quando Edna não aparece no arquivo ("" = tira a frase)
